@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'">
+  <title>Cabinet</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="lock" class="lock hidden"></div>
+  <div id="app" class="app hidden">
+    <nav class="sidebar">
+      <div class="brand">Cabinet</div>
+      <a href="#/patients" data-nav="patients">Patients</a>
+      <a href="#/consultations" data-nav="consultations">Consultations</a>
+      <a href="#/parametres" data-nav="parametres">Paramètres</a>
+      <a href="#/sauvegarde" data-nav="sauvegarde">Sauvegarde</a>
+      <a href="#/import" data-nav="import">Import Consult</a>
+      <div class="sidebar-foot" id="version"></div>
+    </nav>
+    <main id="view" class="view"></main>
+  </div>
+  <div id="toast" class="toast hidden"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

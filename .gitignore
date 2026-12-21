@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.cabdb
+*.cabdb.*
+# Jamais de données patients dans le dépôt
+*.xlsx
+*.fic
+*.mmo
+*.ndx

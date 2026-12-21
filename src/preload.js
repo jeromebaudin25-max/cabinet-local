@@ -1,0 +1,37 @@
+'use strict';
+const { contextBridge, ipcRenderer } = require('electron');
+
+// Electron préfixe les erreurs ("Error invoking remote method…") : on garde le message utile.
+async function call(channel, ...args) {
+  try {
+    return await ipcRenderer.invoke(channel, ...args);
+  } catch (e) {
+    const msg = String(e && e.message ? e.message : e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+    throw new Error(msg);
+  }
+}
+
+contextBridge.exposeInMainWorld('cab', {
+  state: () => call('app:state'),
+  create: (pwd) => call('app:create', pwd),
+  unlock: (pwd) => call('app:unlock', pwd),
+  changePassword: (oldPwd, newPwd) => call('app:changePassword', oldPwd, newPwd),
+  api: (name, ...args) => call('api', name, ...args),
+  backup: {
+    conf: () => call('backup:conf'),
+    chooseFolder: () => call('backup:chooseFolder'),
+    setConf: (c) => call('backup:setConf', c),
+    now: () => call('backup:now'),
+    restore: (pwd) => call('backup:restore', pwd),
+    openFolder: () => call('backup:openFolder'),
+  },
+  import: {
+    choose: () => call('import:choose'),
+    run: (opts) => call('import:run', opts),
+    onProgress: (cb) => {
+      ipcRenderer.removeAllListeners('import:progress');
+      ipcRenderer.on('import:progress', (_e, step) => cb(step));
+    },
+  },
+  chooseImage: () => call('file:chooseImage'),
+});

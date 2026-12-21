@@ -1,0 +1,134 @@
+// Petits outils d'interface. Tout le texte passe par textContent : aucune
+// donnée importée n'est interprétée comme du HTML.
+
+export function h(tag, attrs = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+    else if (k === 'value') el.value = v;
+    else if (k === 'checked') el.checked = !!v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat(Infinity)) {
+    if (c == null || c === false) continue;
+    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return el;
+}
+
+let toastTimer = null;
+export function toast(msg, isError = false) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast' + (isError ? ' error' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.add('hidden'), isError ? 6000 : 3000);
+}
+
+/** Exécute une action et affiche l'erreur éventuelle. */
+export async function safe(fn) {
+  try {
+    return await fn();
+  } catch (e) {
+    toast(e.message || String(e), true);
+    return undefined;
+  }
+}
+
+export function frDate(iso) {
+  if (!iso) return '';
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
+}
+
+export function today() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+export function money(v, devise = 'EUR') {
+  if (v == null || v === '') return '';
+  try {
+    return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: devise }).format(v);
+  } catch (e) {
+    return `${Number(v).toFixed(2)} ${devise}`;
+  }
+}
+
+export function age(iso) {
+  if (!iso) return '';
+  const b = new Date(iso);
+  const n = new Date();
+  let a = n.getFullYear() - b.getFullYear();
+  if (n.getMonth() < b.getMonth() || (n.getMonth() === b.getMonth() && n.getDate() < b.getDate())) a--;
+  return a >= 0 && a < 130 ? `${a} ans` : '';
+}
+
+/**
+ * Formulaire simple à partir d'une description de champs.
+ * fields: [{ name, label, type: text|date|number|textarea|select|checkbox|email|tel, options, wide }]
+ * Retourne { el, read() }.
+ */
+export function form(fields, values = {}) {
+  const inputs = {};
+  const grid = h('div', { class: 'grid' });
+  for (const f of fields) {
+    if (f.section) {
+      grid.append(h('h2', { class: 'field wide section' }, f.section));
+      continue;
+    }
+    const v = values[f.name];
+    let input;
+    if (f.type === 'textarea') {
+      input = h('textarea', { rows: f.rows || 4 });
+      input.value = v ?? '';
+    } else if (f.type === 'select') {
+      input = h('select', {}, h('option', { value: '' }, ''),
+        (f.options || []).map((o) => h('option', { value: String(o.value) }, o.label)));
+      input.value = v == null ? '' : String(v);
+    } else if (f.type === 'checkbox') {
+      input = h('input', { type: 'checkbox', checked: !!v });
+    } else {
+      input = h('input', { type: f.type || 'text', step: f.step || null });
+      input.value = v ?? '';
+    }
+    inputs[f.name] = { input, f };
+    if (f.type === 'checkbox') {
+      grid.append(h('div', { class: 'field check' + (f.wide ? ' wide' : '') }, h('label', {}, input, f.label)));
+    } else {
+      grid.append(h('div', { class: 'field' + (f.wide ? ' wide' : '') }, h('label', {}, f.label), input));
+    }
+  }
+  return {
+    el: grid,
+    inputs,
+    read() {
+      const out = {};
+      for (const [name, { input, f }] of Object.entries(inputs)) {
+        if (f.type === 'checkbox') out[name] = input.checked ? 1 : 0;
+        else if (f.type === 'number') out[name] = input.value === '' ? null : Number(input.value);
+        else if (f.type === 'select' && f.numeric) out[name] = input.value === '' ? null : Number(input.value);
+        else out[name] = input.value.trim() === '' ? null : input.value;
+      }
+      return out;
+    },
+  };
+}
+
+export function api(name, ...args) {
+  return window.cab.api(name, ...args);
+}
+
+/** Réaffiche la page courante. */
+export function refresh() {
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+}
+
+/** Comme el.append, mais ignore null/false et aplatit les tableaux. */
+export function put(el, ...children) {
+  el.append(...children.flat(Infinity).filter((c) => c != null && c !== false));
+  return el;
+}

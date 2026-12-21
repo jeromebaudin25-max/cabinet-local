@@ -1,0 +1,43 @@
+name: Construire l'installateur Windows
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installer les dépendances
+        run: npm ci --ignore-scripts
+
+      - name: Compiler SQLite pour Node (tests)
+        run: npm rebuild better-sqlite3-multiple-ciphers
+
+      - name: Tests
+        run: npm test
+
+      - name: Compiler SQLite pour Electron
+        run: npx electron-builder install-app-deps
+
+      - name: Construire l'installateur
+        run: npx electron-builder --win --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Publier l'installateur
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cabinet-installateur-windows
+          path: dist/*.exe
+          retention-days: 30

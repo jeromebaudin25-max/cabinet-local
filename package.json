@@ -1,0 +1,56 @@
+{
+  "name": "cabinet-local",
+  "version": "0.1.0",
+  "description": "Logiciel local de gestion de cabinet : patients, consultations, factures",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/backend.test.js",
+    "dist": "electron-builder --win --x64",
+    "postinstall": "electron-builder install-app-deps"
+  },
+  "author": "Jérome Baudin",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "better-sqlite3-multiple-ciphers": "^13.2.0",
+    "exceljs": "^4.4.0"
+  },
+  "devDependencies": {
+    "@electron/rebuild": "^4.2.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "productName": "Cabinet",
+  "private": true,
+  "build": {
+    "appId": "fr.therapie-pontarlier.cabinet",
+    "productName": "Cabinet",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/better-sqlite3-multiple-ciphers/**"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Cabinet"
+    },
+    "directories": {
+      "output": "dist"
+    }
+  }
+}

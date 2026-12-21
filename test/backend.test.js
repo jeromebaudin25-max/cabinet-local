@@ -1,0 +1,171 @@
+'use strict';
+// Tests du cœur du logiciel, avec des données fictives uniquement.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const ExcelJS = require('exceljs');
+
+const db = require('../src/main/db');
+const repo = require('../src/main/repo');
+const backup = require('../src/main/backup');
+const importConsult = require('../src/main/importConsult');
+const { rtfToText } = require('../src/main/rtf');
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cabinet-test-'));
+const dbFile = path.join(tmp, 'cabinet.cabdb');
+
+async function writeXlsx(file, headers, rows) {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('A');
+  ws.addRow(headers);
+  for (const r of rows) ws.addRow(headers.map((h) => (r[h] === undefined ? null : r[h])));
+  await wb.xlsx.writeFile(file);
+  return file;
+}
+
+const RTF = '{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fnil Arial;}}\\viewkind4\\uc1\\pard\\f0\\fs20 S\\\'e9ance tr\\\'e8s calme.\\par Deuxi\\\'e8me ligne \\u8364?\\par }';
+
+test('conversion RTF', () => {
+  assert.strictEqual(rtfToText(RTF), 'Séance très calme.\nDeuxième ligne €');
+  assert.strictEqual(rtfToText('texte simple'), 'texte simple');
+});
+
+test('base chiffrée : mauvais mot de passe refusé', () => {
+  db.open(dbFile, 'motdepasse-test');
+  db.close();
+  assert.throws(() => db.open(dbFile, 'mauvais'), /Mot de passe incorrect/);
+  const head = fs.readFileSync(dbFile).subarray(0, 15).toString('latin1');
+  assert.notStrictEqual(head, 'SQLite format 3', 'le fichier ne doit pas être lisible en clair');
+  db.open(dbFile, 'motdepasse-test');
+});
+
+test('patients et consultations', () => {
+  const pid = repo.savePatient({ nom: 'DURAND', prenom: 'Léa', date_naissance: '1990-05-02' });
+  repo.saveConsultation({ patient_id: pid, date: '2026-12-01', methode: 'HYPNOSE', tarif: 65, devise_code: 'EUR' });
+  const found = repo.listPatients({ q: 'léa' });
+  assert.strictEqual(found.length, 1);
+  assert.strictEqual(found[0].nb_consultations, 1);
+  assert.strictEqual(repo.listConsultations({ patientId: pid }).length, 1);
+  repo.deletePatient(pid);
+  assert.strictEqual(repo.stats().consultations, 0);
+});
+
+test('paramètres : une seule devise par défaut', () => {
+  const id = repo.saveParam('devises', { code: 'GBP', symbole: '£', par_defaut: 1, actif: 1 });
+  const defaults = repo.listParam('devises').filter((d) => d.par_defaut);
+  assert.deepStrictEqual(defaults.map((d) => d.id), [id]);
+  repo.saveParam('devises', { id: repo.listParam('devises').find((d) => d.code === 'EUR').id, par_defaut: 1 });
+});
+
+test('import des exports Consult', async () => {
+  const dir = path.join(tmp, 'exports');
+  fs.mkdirSync(dir);
+  const files = [
+    await writeXlsx(path.join(dir, 'p.xlsx'),
+      ['N° Enr.', 'IDPatient', 'Titre', 'NOM', 'PRENOM', 'ADD1', 'CP', 'VILLE', 'DATE_NAIS', 'NOMPRENOM', 'CABINET', 'PAYS', 'NOM_MED', 'POST_IT', 'DATE_CREA', 'Flag_Mineur', 'FLAG_RGPD', 'SITUAT_FAMILLE'],
+      [
+        { 'N° Enr.': 1, IDPatient: 10, Titre: 'Madame', NOM: 'MARTIN', PRENOM: 'Anne', ADD1: '1 rue A', CP: '25300', VILLE: 'PONTARLIER', DATE_NAIS: new Date(Date.UTC(1980, 0, 15)), NOMPRENOM: 'MARTIN Anne', CABINET: 'A', PAYS: 'France', NOM_MED: 'NULL', POST_IT: RTF, DATE_CREA: new Date(Date.UTC(2021, 0, 4)), Flag_Mineur: 0, FLAG_RGPD: 1, SITUAT_FAMILLE: 'non renseignée' },
+        { 'N° Enr.': 2, IDPatient: 11, Titre: 'Enfant', NOM: 'MARTIN', PRENOM: 'Paul', NOMPRENOM: 'MARTIN Paul', CABINET: 'B', PAYS: '-1', DATE_CREA: new Date(Date.UTC(2022, 1, 1)), Flag_Mineur: 1 },
+      ]),
+    await writeXlsx(path.join(dir, 'c.xlsx'),
+      ['N° Enr.', 'IDCONSULT', 'DATE1', 'METHODE1', 'CONSULT1', 'IDPatient', 'NOM', 'PRENOM', 'NOM_PROTOC', 'HONO1', 'CABINET', 'IDHONORAIRE', 'NOM_AUTRE', 'PROBLEMATIQUE', 'PRECO', 'POST_IT'],
+      [
+        { 'N° Enr.': 1, IDCONSULT: 100, DATE1: new Date(Date.UTC(2026, 11, 18)), METHODE1: 'HYPNOSE', CONSULT1: RTF, IDPatient: 10, HONO1: 65, CABINET: 'A', IDHONORAIRE: 500, NOM_AUTRE: 'NULL', PROBLEMATIQUE: 'Stress', PRECO: RTF },
+        { 'N° Enr.': 2, IDCONSULT: 101, DATE1: new Date(Date.UTC(2026, 11, 19)), METHODE1: 'EMDR', CONSULT1: '', IDPatient: 11, HONO1: 60, CABINET: 'B', IDHONORAIRE: 501, NOM_AUTRE: 'Protocole perso' },
+        { 'N° Enr.': 3, IDCONSULT: 102, DATE1: new Date(Date.UTC(2026, 11, 20)), IDPatient: 999, HONO1: 60, CABINET: 'A', IDHONORAIRE: 0 },
+      ]),
+    await writeXlsx(path.join(dir, 'h.xlsx'),
+      ['N° Enr.', 'IDHONORAIRE', 'IDPatient', 'DATE_PAIE', 'MONTANT', 'MODE', 'NOM', 'PRENOM', 'DATE_PRESTA', 'PRESTATION', 'CABINET', 'NUM_CH', 'BQ_PATIENT', 'BQ_TITULAIRE', 'IDCONSULT', 'DEVISE', 'NUMERO', 'TAUX_TVA', 'MONTANTHT', 'MONTANT_TAXE', 'FACTURE_DATE', 'Flag_Avoir'],
+      [
+        { IDHONORAIRE: 500, IDPatient: 10, DATE_PAIE: new Date(Date.UTC(2026, 11, 18)), MONTANT: 65, MODE: 'CB', NOM: 'MARTIN', PRENOM: 'Anne', PRESTATION: 'Séance HYPNOSE', CABINET: 'A', IDCONSULT: 100, DEVISE: '€', NUMERO: '20261218/1', TAUX_TVA: 20, MONTANTHT: 54.17, MONTANT_TAXE: 10.83, FACTURE_DATE: new Date(Date.UTC(2026, 11, 18)), Flag_Avoir: 0 },
+        { IDHONORAIRE: 501, IDPatient: 11, MONTANT: 60, MODE: 'Chèque', NOM: 'MARTIN', PRENOM: 'Anne', PRESTATION: 'Séance EMDR', CABINET: 'B', IDCONSULT: 101, DEVISE: 'CHF', NUMERO: 'NULL', TAUX_TVA: 0, MONTANTHT: 60, MONTANT_TAXE: 0, FACTURE_DATE: new Date(Date.UTC(2026, 11, 19)), Flag_Avoir: 0 },
+      ]),
+    await writeXlsx(path.join(dir, 'x.xlsx'),
+      ['N° Enr.', 'IDConnexe', 'NOMPRENOM', 'ADD1', 'CP', 'VILLE', 'IDPatient'],
+      [{ IDConnexe: 1, NOMPRENOM: 'MARTIN Anne', ADD1: '1 rue A', CP: '25300', VILLE: 'PONTARLIER', IDPatient: 11 }]),
+    await writeXlsx(path.join(dir, 'a.xlsx'), ['N° Enr.', 'IDACTION', 'Intitulé', 'DATE', 'IDPatient'],
+      [{ IDACTION: 1, 'Intitulé': 'Reçu en séance ce jour', DATE: new Date(Date.UTC(2026, 11, 18)), IDPatient: 10 }]),
+    await writeXlsx(path.join(dir, 'pr.xlsx'), ['N° Enr.', 'IDPROTOCOLE', 'NOM_PROTOC', 'PROTOC', 'METHODE'],
+      [{ IDPROTOCOLE: 1, NOM_PROTOC: 'Lâcher prise', PROTOC: RTF }]),
+    await writeXlsx(path.join(dir, 'm.xlsx'), ['N° Enr.', 'IDPRAT', 'PRATIQUE'], [{ IDPRAT: 1, PRATIQUE: 'PNL' }]),
+  ];
+  const praticien = path.join(dir, 'EXPORTFICHIER.JSON');
+  fs.writeFileSync(praticien, JSON.stringify({ _SOURCE_PRATICIENWD_3: [{ NOM: 'TEST', PRENOM: 'Praticien', ADD1: '2 rue B', CP: '25000', VILLE: 'BESANCON', B_ADD1: '3 rue C', B_CP: '25300', B_Ville: 'PONTARLIER', SIRET: '123', Flag_TVA: 1, TAUX_TVA: 20, COMPTEUR: 42 }] }));
+  files.push(praticien);
+
+  const analyse = await importConsult.analyse(files);
+  assert.deepStrictEqual(analyse.resume, { patients: 2, consultations: 3, honoraires: 2, connexes: 1, actions: 1, protocoles: 1, pratiques: 1, praticien: 1 });
+
+  const report = await importConsult.importer(files);
+  assert.deepStrictEqual(report.importes, { patients: 2, consultations: 2, factures: 2, lieux: 2 });
+  assert.ok(report.avertissements.some((a) => /1 consultation/.test(a)));
+
+  const d = db.get();
+  const anne = d.prepare("SELECT * FROM patients WHERE prenom = 'Anne'").get();
+  assert.strictEqual(anne.date_naissance, '1980-01-15');
+  assert.strictEqual(anne.medecin_nom, null, '"NULL" devient vide');
+  assert.strictEqual(anne.situation_familiale, null);
+  assert.strictEqual(anne.notes, 'Séance très calme.\nDeuxième ligne €');
+  const paul = d.prepare("SELECT * FROM patients WHERE prenom = 'Paul'").get();
+  assert.strictEqual(paul.pays, null);
+  assert.strictEqual(paul.mineur, 1);
+  assert.strictEqual(paul.payeur_nom, 'MARTIN Anne');
+
+  const c1 = d.prepare('SELECT * FROM consultations WHERE legacy_id = 100').get();
+  assert.strictEqual(c1.compte_rendu, 'Séance très calme.\nDeuxième ligne €');
+  assert.strictEqual(c1.date, '2026-12-18');
+  const c2 = d.prepare('SELECT * FROM consultations WHERE legacy_id = 101').get();
+  assert.strictEqual(c2.protocole, 'Protocole perso');
+  assert.strictEqual(c2.devise_code, 'CHF');
+
+  const f1 = d.prepare("SELECT * FROM factures WHERE numero = '20261218/1'").get();
+  assert.strictEqual(f1.total_ttc, 65);
+  assert.strictEqual(f1.consultation_id, c1.id);
+  assert.strictEqual(d.prepare('SELECT count(*) n FROM paiements').get().n, 1, 'pas de paiement sans date');
+  assert.strictEqual(d.prepare('SELECT numero FROM factures WHERE legacy_id = 501').get().numero, null);
+
+  const lieuB = d.prepare("SELECT * FROM lieux WHERE code = 'B'").get();
+  assert.strictEqual(lieuB.adresse1, '3 rue C');
+  assert.strictEqual(repo.getPraticien().siret, '123');
+  assert.strictEqual(repo.getReglage('compteur_facture'), 42);
+  assert.ok(repo.listParam('methodes').some((m) => m.libelle === 'PNL'));
+  assert.strictEqual(repo.listParam('protocoles')[0].texte, 'Séance très calme.\nDeuxième ligne €');
+
+  await assert.rejects(() => importConsult.importer(files), /déjà des patients/);
+});
+
+test('sauvegarde chiffrée puis restauration', () => {
+  const folder = path.join(tmp, 'sauvegardes');
+  const before = repo.stats().patients;
+  const file = backup.createBackup(folder, 2);
+  assert.notStrictEqual(fs.readFileSync(file).subarray(0, 15).toString('latin1'), 'SQLite format 3');
+  assert.ok(db.check(file, 'motdepasse-test'));
+  assert.ok(!db.check(file, 'mauvais'));
+  repo.savePatient({ nom: 'APRES' });
+  backup.restore(file, dbFile, 'motdepasse-test');
+  assert.strictEqual(repo.stats().patients, before);
+  assert.throws(() => backup.restore(file, dbFile, 'mauvais'), /ne s'ouvre pas/);
+});
+
+test('rotation des sauvegardes', () => {
+  const folder = path.join(tmp, 'rotation');
+  fs.mkdirSync(folder);
+  for (let i = 0; i < 4; i++) {
+    const f = path.join(folder, `cabinet-sauvegarde-2026-01-0${i + 1}_000000.cabdb`);
+    fs.writeFileSync(f, 'x');
+    const t = new Date(Date.UTC(2026, 0, i + 1));
+    fs.utimesSync(f, t, t);
+  }
+  backup.createBackup(folder, 3);
+  assert.strictEqual(backup.listBackups(folder).length, 3);
+  assert.ok(backup.isDue(null, 1));
+  assert.ok(!backup.isDue(new Date().toISOString(), 1));
+  assert.ok(!backup.isDue(null, 0));
+});
+
+test.after(() => {
+  db.close();
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
