@@ -1,6 +1,7 @@
 import { h, safe } from './ui.js';
 import { renderPatients, renderPatient } from './views/patients.js';
 import { renderConsultations } from './views/consultations.js';
+import { renderSeance } from './views/seance.js';
 import { renderParametres } from './views/parametres.js';
 import { renderSauvegarde } from './views/sauvegarde.js';
 import { renderImport } from './views/import.js';
@@ -9,6 +10,7 @@ const view = document.getElementById('view');
 
 const routes = [
   [/^#\/patients\/(new|\d+)(?:\/(\w+))?$/, (m) => renderPatient(view, m[1] === 'new' ? null : Number(m[1]), m[2])],
+  [/^#\/seance\/(\d+)\/(new|\d+)$/, (m) => renderSeance(view, Number(m[1]), m[2] === 'new' ? null : Number(m[2]))],
   [/^#\/patients$/, () => renderPatients(view)],
   [/^#\/consultations$/, () => renderConsultations(view)],
   [/^#\/parametres(?:\/(\w+))?$/, (m) => renderParametres(view, m[1])],
@@ -19,11 +21,12 @@ const routes = [
 async function route() {
   const hash = location.hash || '#/patients';
   for (const a of document.querySelectorAll('[data-nav]')) {
-    a.classList.toggle('active', hash.startsWith('#/' + a.dataset.nav));
+    a.classList.toggle('active', hash.startsWith('#/' + a.dataset.nav) || (a.dataset.nav === 'patients' && hash.startsWith('#/seance')));
   }
   for (const [re, fn] of routes) {
     const m = re.exec(hash);
     if (m) {
+      view.className = 'view';
       view.replaceChildren();
       await safe(() => fn(m));
       return;
