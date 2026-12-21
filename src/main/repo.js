@@ -2,6 +2,7 @@
 // Lecture et écriture des données métier. Toutes les colonnes acceptées sont
 // listées ici : rien d'autre ne peut être écrit depuis l'interface.
 const { get } = require('./db');
+const { dateLongue } = require('./format');
 
 const PATIENT_COLS = [
   'titre', 'nom', 'prenom', 'nom_naissance', 'date_naissance', 'adresse1', 'adresse2', 'cp', 'ville',
@@ -18,7 +19,7 @@ const CONSULT_COLS = [
 
 const PARAM_TABLES = {
   devises: ['code', 'symbole', 'libelle', 'decimales', 'par_defaut', 'actif'],
-  lieux: ['code', 'nom', 'adresse1', 'adresse2', 'cp', 'ville', 'pays', 'devise_id', 'taux_tva', 'tarif', 'actif'],
+  lieux: ['code', 'nom', 'adresse1', 'adresse2', 'cp', 'ville', 'pays', 'devise_id', 'taux_tva', 'tarif', 'modele_id', 'actif'],
   methodes: ['libelle', 'actif'],
   modes_reglement: ['libelle', 'actif'],
   protocoles: ['nom', 'texte', 'methode'],
@@ -194,7 +195,7 @@ function saveReglement(consultationId, reg) {
     });
     insert('facture_lignes', {
       facture_id: fid, ordre: 0,
-      designation: `Séance${c.methode ? ' ' + c.methode : ''} du ${c.date.split('-').reverse().join('/')}`,
+      designation: `Séance${c.methode ? ' ' + c.methode : ''} du ${dateLongue(c.date)}.`,
       quantite: 1, prix_ht: ht, taux_taxe: taux,
     });
     f = db.prepare('SELECT * FROM factures WHERE id = ?').get(fid);

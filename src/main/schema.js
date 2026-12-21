@@ -198,6 +198,39 @@ const MIGRATIONS = [
   );
   CREATE INDEX journal_patient ON journal(patient_id, date);
   `,
+  // 2 : modèles de facture (un par lieu possible, par exemple pour une société)
+  `
+  CREATE TABLE modeles_facture (
+    id                 INTEGER PRIMARY KEY,
+    nom                TEXT NOT NULL,
+    titre              TEXT NOT NULL DEFAULT 'FACTURE',
+    emetteur_nom       TEXT,
+    emetteur_sous_titre TEXT,
+    adresse1           TEXT,
+    adresse2           TEXT,
+    cp                 TEXT,
+    ville              TEXT,
+    telephone          TEXT,
+    email              TEXT,
+    site               TEXT,
+    siret              TEXT,
+    tva_intra          TEXT,
+    lignes_entete      TEXT,  -- lignes libres ajoutées sous l'en-tête
+    mention_tva        TEXT,  -- ex. « TVA non applicable, art. 293 B du CGI »
+    mentions_pied      TEXT,  -- pénalités de retard, etc.
+    ligne_bas          TEXT,  -- dernière ligne (n° TVA, SIRET…), générée si vide
+    ville_signature    TEXT,
+    signataire         TEXT,
+    afficher_concerne  INTEGER NOT NULL DEFAULT 1,
+    afficher_reglement INTEGER NOT NULL DEFAULT 1,
+    afficher_signature INTEGER NOT NULL DEFAULT 1,
+    afficher_tva_recuperable INTEGER NOT NULL DEFAULT 1,
+    logo               BLOB,
+    signature          BLOB,
+    par_defaut         INTEGER NOT NULL DEFAULT 0
+  );
+  ALTER TABLE lieux ADD COLUMN modele_id INTEGER REFERENCES modeles_facture(id);
+  `,
 ];
 
 module.exports = { MIGRATIONS };

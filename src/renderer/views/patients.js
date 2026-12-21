@@ -204,14 +204,14 @@ async function renderFactures(content, patientId) {
         h('thead', {}, h('tr', {},
           h('th', {}, 'Date'), h('th', {}, 'N° facture'), h('th', {}, 'Prestation'), h('th', {}, 'Mode'),
           h('th', {}, 'Payé le'), h('th', { class: 'num' }, 'HT'), h('th', { class: 'num' }, 'TVA'), h('th', { class: 'num' }, 'TTC'))),
-        h('tbody', {}, rows.map((r) => h('tr', {},
+        h('tbody', {}, rows.map((r) => h('tr', { class: 'clickable', title: 'Ouvrir le PDF', onclick: () => safe(() => window.cab.factures.ouvrir(r.id)) },
           h('td', {}, frDate(r.date)), h('td', {}, r.numero || ''), h('td', {}, r.designation || ''),
           h('td', {}, r.modes || ''), h('td', {}, frDate(r.paye_le)),
           h('td', { class: 'num' }, money(r.total_ht, r.devise_code)),
           h('td', { class: 'num' }, r.total_taxe ? money(r.total_taxe, r.devise_code) : ''),
           h('td', { class: 'num' }, money(r.total_ttc, r.devise_code)))))),
     ),
-    h('p', { class: 'muted' }, "La création de factures arrive dans l'étape suivante."),
+    h('p', { class: 'muted' }, 'Cliquez sur une ligne pour ouvrir la facture en PDF.'),
   );
 }
 
@@ -220,7 +220,7 @@ async function renderJournal(content, patientId) {
   put(content, 
     rows.length
       ? h('div', { class: 'table-wrap' }, h('table', {},
-          h('tbody', {}, rows.map((r) => h('tr', {}, h('td', { style: null }, frDate(r.date)), h('td', {}, r.intitule))))))
+          h('tbody', {}, rows.map((r) => h('tr', { class: 'clickable', title: 'Ouvrir le PDF', onclick: () => safe(() => window.cab.factures.ouvrir(r.id)) }, h('td', { style: null }, frDate(r.date)), h('td', {}, r.intitule))))))
       : h('p', { class: 'muted' }, 'Aucun historique.'),
   );
 }

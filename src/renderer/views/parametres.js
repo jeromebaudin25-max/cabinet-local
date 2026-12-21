@@ -3,6 +3,7 @@ import { h, api, safe, toast, form, money, refresh, put } from '../ui.js';
 const TABS = [
   ['praticien', 'Praticien'],
   ['lieux', 'Lieux'],
+  ['modeles', 'Modèles de facture'],
   ['devises', 'Devises'],
   ['methodes', 'Méthodes'],
   ['modes_reglement', 'Modes de règlement'],
@@ -21,6 +22,7 @@ export async function renderParametres(view, tab = 'praticien') {
   );
   if (tab === 'praticien') return renderPraticien(content);
   if (tab === 'securite') return renderSecurite(content);
+  if (tab === 'modeles') return renderModeles(content);
   return renderTable(content, tab);
 }
 
@@ -104,8 +106,8 @@ function tableSpec(table, ctx) {
       return {
         title: 'Lieux de consultation',
         help: 'Chaque lieu peut avoir sa devise, son taux de TVA et son tarif par défaut.',
-        cols: [['nom', 'Nom'], ['ville', 'Ville'], ['devise', 'Devise'], ['tarif', 'Tarif'], ['taux_tva', 'TVA %'], ['actif', 'Actif']],
-        cell: (r, k) => (k === 'devise' ? ctx.deviseCode(r.devise_id) : k === 'tarif' ? money(r.tarif, ctx.deviseCode(r.devise_id) || 'EUR') : k === 'actif' ? (r.actif ? 'Oui' : 'Non') : r[k]),
+ cols: [['nom', 'Nom'], ['ville', 'Ville'], ['devise', 'Devise'], ['tarif', 'Tarif'], ['taux_tva', 'TVA %'], ['modele', 'Modèle de facture'], ['actif', 'Actif']],
+        cell: (r, k) => (k === 'modele' ? ((ctx.modeles.find((m) => m.id === r.modele_id) || ctx.modeles.find((m) => m.par_defaut) || {}).nom || '') : k === 'devise' ? ctx.deviseCode(r.devise_id) : k === 'tarif' ? money(r.tarif, ctx.deviseCode(r.devise_id) || 'EUR') : k === 'actif' ? (r.actif ? 'Oui' : 'Non') : r[k]),
         fields: [
           { name: 'nom', label: 'Nom *' }, { name: 'code', label: 'Code (repris de Consult)' },
           { name: 'adresse1', label: 'Adresse' }, { name: 'adresse2', label: 'Complément' },
@@ -113,6 +115,7 @@ function tableSpec(table, ctx) {
           { name: 'devise_id', label: 'Devise par défaut', type: 'select', numeric: true, options: ctx.devises.map((d) => ({ value: d.id, label: d.code })) },
           { name: 'tarif', label: 'Tarif par défaut (TTC)', type: 'number', step: '0.01' },
           { name: 'taux_tva', label: 'Taux de TVA (%)', type: 'number', step: '0.1' },
+          { name: 'modele_id', label: 'Modèle de facture', type: 'select', numeric: true, options: ctx.modeles.map((m) => ({ value: m.id, label: m.nom + (m.par_defaut ? ' (par défaut)' : '') })) },
           actif,
         ],
         defaults: { actif: 1 },
@@ -164,8 +167,10 @@ function tableSpec(table, ctx) {
 
 async function renderTable(content, table) {
   const devises = await api('listParam', 'devises');
+  const modeles = table === 'lieux' ? await api('listModeles') : [];
   const ctx = {
     devises,
+    modeles,
     deviseCode: (id) => (devises.find((d) => d.id === id) || {}).code || '',
   };
   const spec = tableSpec(table, ctx);
@@ -211,5 +216,94 @@ async function renderTable(content, table) {
       h('thead', {}, h('tr', {}, spec.cols.map(([, label]) => h('th', {}, label)))),
       h('tbody', {}, rows.map((r) => h('tr', { class: 'clickable', onclick: () => edit(r) },
         spec.cols.map(([k]) => h('td', {}, spec.cell(r, k) ?? ''))))))),
+  );
+}
+
+// ---------- Modèles de facture ----------
+
+const MODELE_FIELDS = [
+  { section: 'Modèle' },
+  { name: 'nom', label: 'Nom du modèle *' },
+  { name: 'titre', label: 'Titre du document' },
+  { name: 'par_defaut', label: 'Modèle par défaut', type: 'checkbox' },
+  { section: 'En-tête (émetteur de la facture)' },
+  { name: 'emetteur_nom', label: 'Nom affiché (praticien ou société)' },
+  { name: 'emetteur_sous_titre', label: 'Sous-titre (spécialité, forme juridique…)', wide: true },
+  { name: 'adresse1', label: 'Adresse' },
+  { name: 'adresse2', label: 'Complément' },
+  { name: 'cp', label: 'Code postal' },
+  { name: 'ville', label: 'Ville' },
+  { name: 'telephone', label: 'Téléphone' },
+  { name: 'email', label: 'E-mail' },
+  { name: 'site', label: 'Site web' },
+  { name: 'lignes_entete', label: "Lignes supplémentaires d'en-tête (une par ligne)", type: 'textarea', wide: true, rows: 2 },
+  { section: 'Mentions légales' },
+  { name: 'siret', label: 'SIRET' },
+  { name: 'tva_intra', label: 'N° TVA intracommunautaire' },
+  { name: 'ligne_bas', label: 'Ligne de bas de page (vide = N° TVA et SIRET)', wide: true },
+  { name: 'mention_tva', label: 'Mention si pas de TVA (ex. TVA non applicable, art. 293 B du CGI)', wide: true },
+  { name: 'mentions_pied', label: 'Mentions en pied de page', type: 'textarea', wide: true, rows: 3 },
+  { section: 'Signature et affichage' },
+  { name: 'ville_signature', label: 'Fait à (ville)' },
+  { name: 'signataire', label: 'Nom du signataire' },
+  { name: 'afficher_concerne', label: 'Afficher « Concerne » (patient)', type: 'checkbox' },
+  { name: 'afficher_reglement', label: 'Afficher la date et le mode de règlement', type: 'checkbox' },
+  { name: 'afficher_signature', label: 'Afficher la signature scannée', type: 'checkbox' },
+  { name: 'afficher_tva_recuperable', label: 'Afficher « Dont TVA récupérable »', type: 'checkbox' },
+];
+
+async function renderModeles(content) {
+  const modeles = await api('listModeles');
+  const editor = h('div');
+
+  const edit = (m) => {
+    const values = m || { titre: 'FACTURE', afficher_concerne: 1, afficher_reglement: 1, afficher_signature: 1, afficher_tva_recuperable: 1 };
+    const f = form(MODELE_FIELDS, values);
+    const images = { logo: values.logo || null, signature: values.signature || null };
+    const imageBox = (key, label) => {
+      const box = h('div', { class: 'field' });
+      const draw = () => box.replaceChildren(
+        h('label', {}, label),
+        images[key] ? h('img', { class: 'preview', src: `data:image/png;base64,${images[key]}`, alt: label }) : h('p', { class: 'muted' }, 'Aucune image'),
+        h('button', { onclick: () => safe(async () => { const b = await window.cab.chooseImage(); if (b) { images[key] = b; draw(); } }) }, 'Choisir…'),
+        images[key] ? h('button', { class: 'link', onclick: () => { images[key] = null; draw(); } }, 'Retirer') : null);
+      draw();
+      return box;
+    };
+    editor.replaceChildren(h('div', { class: 'panel' },
+      f.el,
+      h('div', { class: 'grid', style: null }, imageBox('logo', 'Logo'), imageBox('signature', 'Signature scannée')),
+      h('div', { class: 'toolbar' },
+        h('button', {
+          class: 'primary',
+          onclick: () => safe(async () => {
+            const data = { ...f.read(), id: m && m.id, logo: images.logo || null, signature: images.signature || null };
+            if (!data.nom) throw new Error('Le nom du modèle est obligatoire.');
+            await api('saveModele', data);
+            toast('Modèle enregistré');
+            refresh();
+          }),
+        }, 'Enregistrer'),
+        h('button', { onclick: () => editor.replaceChildren() }, 'Annuler'),
+        h('span', { class: 'spacer' }),
+        m && !m.par_defaut ? h('button', {
+          class: 'danger',
+          onclick: () => safe(async () => {
+            if (!confirm('Supprimer ce modèle ? Les lieux qui l\'utilisent repasseront sur le modèle par défaut.')) return;
+            await api('deleteModele', m.id);
+            refresh();
+          }),
+        }, 'Supprimer') : null)));
+    editor.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  put(content,
+    h('p', { class: 'muted' }, 'Un modèle définit tout ce qui apparaît sur la facture. Créez par exemple un modèle pour votre société et choisissez-le dans Paramètres > Lieux pour le cabinet concerné.'),
+    h('div', { class: 'toolbar' }, h('span', { class: 'spacer' }), h('button', { class: 'primary', onclick: () => edit(null) }, 'Nouveau modèle')),
+    editor,
+    h('div', { class: 'table-wrap' }, h('table', {},
+      h('thead', {}, h('tr', {}, h('th', {}, 'Modèle'), h('th', {}, 'Émetteur'), h('th', {}, 'SIRET'), h('th', {}, 'Par défaut'))),
+      h('tbody', {}, modeles.map((m) => h('tr', { class: 'clickable', onclick: () => edit(m) },
+        h('td', {}, m.nom), h('td', {}, m.emetteur_nom || ''), h('td', {}, m.siret || ''), h('td', {}, m.par_defaut ? 'Oui' : ''))))))
   );
 }

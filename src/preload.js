@@ -33,5 +33,10 @@ contextBridge.exposeInMainWorld('cab', {
       ipcRenderer.on('import:progress', (_e, step) => cb(step));
     },
   },
+  factures: {
+    exporter: (opts) => call('factures:export', opts),
+    ouvrir: (id) => call('factures:ouvrir', id),
+    openFolder: (d) => call('factures:openFolder', d),
+  },
   chooseImage: () => call('file:chooseImage'),
 });

@@ -1,14 +1,15 @@
 'use strict';
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
+const fs = require('fs');
 const { createHandlers } = require('./handlers');
 
 let win = null;
 let closing = false;
 
 const ui = {
-  async chooseFolder(title) {
-    const r = await dialog.showOpenDialog(win, { title, properties: ['openDirectory', 'createDirectory'] });
+  async chooseFolder(title, defaultPath) {
+    const r = await dialog.showOpenDialog(win, { title, defaultPath: defaultPath || undefined, properties: ['openDirectory', 'createDirectory'] });
     return r.canceled ? null : r.filePaths[0] || null;
   },
   async chooseFile(title, defaultPath, filters) {
@@ -21,6 +22,19 @@ const ui = {
   },
   openPath(p) {
     shell.openPath(p);
+  },
+  /** HTML -> PDF (A4) dans une fenêtre cachée, sans JavaScript. */
+  async renderPdf(html) {
+    const tmp = path.join(app.getPath('temp'), `cabinet-impression-${process.pid}-${Date.now()}.html`);
+    fs.writeFileSync(tmp, html, 'utf8');
+    const w = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } });
+    try {
+      await w.loadFile(tmp);
+      return await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true, margins: { marginType: 'none' }, preferCSSPageSize: true });
+    } finally {
+      w.destroy();
+      fs.rmSync(tmp, { force: true });
+    }
   },
   send(channel, payload) {
     if (win && !win.isDestroyed()) win.webContents.send(channel, payload);

@@ -2,6 +2,7 @@ import { h, safe } from './ui.js';
 import { renderPatients, renderPatient } from './views/patients.js';
 import { renderConsultations } from './views/consultations.js';
 import { renderSeance } from './views/seance.js';
+import { renderFactures } from './views/factures.js';
 import { renderParametres } from './views/parametres.js';
 import { renderSauvegarde } from './views/sauvegarde.js';
 import { renderImport } from './views/import.js';
@@ -13,6 +14,7 @@ const routes = [
   [/^#\/seance\/(\d+)\/(new|\d+)$/, (m) => renderSeance(view, Number(m[1]), m[2] === 'new' ? null : Number(m[2]))],
   [/^#\/patients$/, () => renderPatients(view)],
   [/^#\/consultations$/, () => renderConsultations(view)],
+  [/^#\/factures$/, () => renderFactures(view)],
   [/^#\/parametres(?:\/(\w+))?$/, (m) => renderParametres(view, m[1])],
   [/^#\/sauvegarde$/, () => renderSauvegarde(view)],
   [/^#\/import$/, () => renderImport(view)],

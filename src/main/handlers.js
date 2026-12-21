@@ -8,6 +8,8 @@ const db = require('./db');
 const repo = require('./repo');
 const backup = require('./backup');
 const importConsult = require('./importConsult');
+const factures = require('./factures');
+const os = require('os');
 
 function createHandlers({ dataDir, version, ui }) {
   const dbFile = path.join(dataDir, 'cabinet.cabdb');
@@ -45,6 +47,11 @@ function createHandlers({ dataDir, version, ui }) {
     getReglage: repo.getReglage,
     setReglage: repo.setReglage,
     stats: repo.stats,
+    listFactures: factures.listFactures,
+    listModeles: factures.listModeles,
+    saveModele: factures.saveModele,
+    deleteModele: factures.deleteModele,
+    validerFactures: factures.validerFactures,
   };
 
   const handlers = {
@@ -132,6 +139,41 @@ function createHandlers({ dataDir, version, ui }) {
       const report = await importConsult.importer(pendingImport, (step) => ui.send('import:progress', step));
       pendingImport = null;
       return report;
+    },
+
+    // Édition des factures en PDF : un seul fichier ou un fichier par facture.
+    'factures:export': async ({ ids, mode = 'un', valider = true, nomFichier = null } = {}) => {
+      if (!ids || !ids.length) throw new Error('Aucune facture sélectionnée.');
+      const dernier = repo.getReglage('export_factures_dossier', null);
+      const dossier = await ui.chooseFolder('Dossier où enregistrer les factures', dernier);
+      if (!dossier) return null;
+      repo.setReglage('export_factures_dossier', dossier);
+      const validees = valider ? factures.validerFactures(ids) : 0;
+      const fichiers = [];
+      if (mode === 'separes') {
+        for (const id of ids) {
+          const file = path.join(dossier, factures.nomFichier(id));
+          fs.writeFileSync(file, await ui.renderPdf(factures.documentHtml([id])));
+          fichiers.push(file);
+        }
+      } else {
+        const nom = (nomFichier || `Factures-${new Date().toISOString().slice(0, 10)}`).replace(/[<>:"/\\|?*]/g, '') + '.pdf';
+        const file = path.join(dossier, nom);
+        fs.writeFileSync(file, await ui.renderPdf(factures.documentHtml(ids)));
+        fichiers.push(file);
+      }
+      return { dossier, fichiers, validees };
+    },
+
+    'factures:ouvrir': async (id) => {
+      const file = path.join(os.tmpdir(), `cabinet-${factures.nomFichier(id)}`);
+      fs.writeFileSync(file, await ui.renderPdf(factures.documentHtml([id])));
+      ui.openPath(file);
+      return file;
+    },
+
+    'factures:openFolder': (dossier) => {
+      if (dossier) ui.openPath(dossier);
     },
 
     'file:chooseImage': async () => {

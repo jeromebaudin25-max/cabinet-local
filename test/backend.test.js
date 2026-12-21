@@ -202,3 +202,39 @@ test.after(() => {
   db.close();
   fs.rmSync(tmp, { recursive: true, force: true });
 });
+
+test('factures : modèles, numérotation, mise en page, nom de fichier', () => {
+  const factures = require('../src/main/factures');
+  const d = db.get();
+  const defaut = factures.ensureModeleDefaut();
+  assert.ok(factures.listModeles().some((m) => m.par_defaut === 1));
+
+  // Un modèle pour la SAS, attribué à un cabinet.
+  const sas = factures.saveModele({ nom: 'SAS', emetteur_nom: 'MA SAS', siret: '999', ville_signature: 'PONTARLIER' });
+  const lieuC = repo.saveParam('lieux', { code: 'Z', nom: 'Cabinet Z', modele_id: sas, actif: 1 });
+  assert.strictEqual(factures.modelePourLieu(lieuC).nom, 'SAS');
+  assert.strictEqual(factures.modelePourLieu(null).par_defaut, 1);
+  assert.throws(() => factures.deleteModele(factures.listModeles().find((m) => m.par_defaut === 1).id));
+  void defaut;
+
+  // Deux brouillons, validés dans l'ordre des dates à la suite du compteur.
+  const pid = repo.savePatient({ nom: 'TEST', prenom: 'Zoé' });
+  const c1 = repo.saveConsultation({ patient_id: pid, date: '2026-11-20', lieu_id: lieuC, tarif: 65, reglement: { mode: 'CB', montant: 65, date: '2026-11-20' } });
+  const c2 = repo.saveConsultation({ patient_id: pid, date: '2026-11-05', lieu_id: lieuC, tarif: 65, reglement: { mode: 'Chèque', montant: 65, date: '2026-11-05' } });
+  const f1 = d.prepare('SELECT id FROM factures WHERE consultation_id = ?').get(c1).id;
+  const f2 = d.prepare('SELECT id FROM factures WHERE consultation_id = ?').get(c2).id;
+
+  const liste = factures.listFactures({ from: '2026-11-01', to: '2026-11-30', lieuId: lieuC });
+  assert.deepStrictEqual(liste.map((f) => f.id).sort(), [f1, f2].sort());
+
+  const compteur = Number(factures.prochainNumero('2026-11-05').split('/')[1]);
+  assert.strictEqual(factures.validerFactures([f1, f2]), 2);
+  assert.strictEqual(d.prepare('SELECT numero FROM factures WHERE id = ?').get(f2).numero, `20261105/${compteur}`);
+  assert.strictEqual(d.prepare('SELECT numero FROM factures WHERE id = ?').get(f1).numero, `20261120/${compteur + 1}`);
+  assert.strictEqual(repo.getReglage('compteur_facture'), compteur + 1);
+  assert.strictEqual(factures.validerFactures([f1]), 0, 'une facture validée ne se renumérote pas');
+
+  const html = factures.documentHtml([f2, f1]);
+  assert.ok(html.includes('MA SAS') && html.includes(`20261105/${compteur}`) && html.includes('TEST'));
+  assert.strictEqual(factures.nomFichier(f2), `20261105_${compteur}-[Z]-(TEST Zoé).pdf`);
+});
