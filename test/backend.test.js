@@ -52,6 +52,39 @@ test('patients et consultations', () => {
   assert.strictEqual(repo.stats().consultations, 0);
 });
 
+test('règlements : état à jour, brouillon de facture, historique', () => {
+  repo.setReglage('taux_tva_defaut', 20);
+  const pid = repo.savePatient({ nom: 'PETIT', prenom: 'Jean' });
+  const c1 = repo.saveConsultation({ patient_id: pid, date: '2026-12-01', tarif: 60, devise_code: 'EUR', methode: 'EMDR' });
+  let etat = repo.etatReglements(pid);
+  assert.strictEqual(etat.aJour, false);
+  assert.deepStrictEqual(etat.totals, { EUR: 60 });
+
+  repo.saveConsultation({ id: c1, patient_id: pid, date: '2026-12-01', tarif: 60, reglement: { mode: 'CB', montant: 60, date: '2026-12-01' } });
+  etat = repo.etatReglements(pid);
+  assert.strictEqual(etat.aJour, true);
+  const f = db.get().prepare('SELECT * FROM factures WHERE consultation_id = ?').get(c1);
+  assert.strictEqual(f.statut, 'brouillon');
+  assert.strictEqual(f.numero, null);
+  assert.strictEqual(f.total_ttc, 60);
+  assert.strictEqual(f.total_ht, 50);
+  assert.strictEqual(repo.getReglementConsultation(c1).mode, 'CB');
+
+  // Le tarif change : le brouillon suit, le reste dû apparaît.
+  repo.saveConsultation({ id: c1, patient_id: pid, tarif: 70 });
+  etat = repo.etatReglements(pid);
+  assert.strictEqual(etat.aJour, false);
+  assert.deepStrictEqual(etat.totals, { EUR: 10 });
+
+  const c2 = repo.saveConsultation({ patient_id: pid, date: '2026-12-08', tarif: 0 });
+  assert.deepStrictEqual(repo.historiquePatient(pid, c2).map((c) => c.id), [c1]);
+
+  repo.deleteConsultation(c1);
+  assert.strictEqual(db.get().prepare('SELECT count(*) n FROM factures').get().n, 0);
+  repo.deletePatient(pid);
+  repo.setReglage('taux_tva_defaut', 0);
+});
+
 test('paramètres : une seule devise par défaut', () => {
   const id = repo.saveParam('devises', { code: 'GBP', symbole: '£', par_defaut: 1, actif: 1 });
   const defaults = repo.listParam('devises').filter((d) => d.par_defaut);

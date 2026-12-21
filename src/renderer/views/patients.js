@@ -86,6 +86,7 @@ const PATIENT_FIELDS = (lieux) => [
 export async function renderPatient(view, id, tab = 'consultations') {
   const lieux = await api('listParam', 'lieux');
   const p = id ? await api('getPatient', id) : {};
+  const etat = id ? await api('etatReglements', id) : null;
   if (id && !p) {
     location.hash = '#/patients';
     return;
@@ -107,7 +108,11 @@ export async function renderPatient(view, id, tab = 'consultations') {
 
   put(view, 
     h('div', { class: 'toolbar' }, h('button', { class: 'link', onclick: () => (location.hash = '#/patients') }, '← Patients')),
-    h('h1', {}, title),
+    h('div', { class: 'title-row' }, h('h1', {}, title),
+      etat ? (etat.aJour
+        ? h('span', { class: 'status ok' }, 'Règlements à jour')
+        : h('span', { class: 'status ko' }, `${etat.items.length} règlement(s) en attente : ${Object.entries(etat.totals).map(([d, v]) => money(v, d)).join(' + ')}`))
+        : null),
     sub ? h('p', { class: 'muted', style: null }, sub) : null,
     p.notes ? h('div', { class: 'panel pre' }, p.notes) : null,
     id
@@ -151,12 +156,21 @@ function renderFiche(content, p, lieux) {
 async function renderConsultationsPatient(content, p, lieux) {
   const list = await api('listConsultations', { patientId: p.id, limit: 1000 });
   const editorBox = h('div');
+  const cardsBox = h('div');
+  const toolbar = h('div', { class: 'toolbar' });
   const openEditor = async (consultId) => {
     const c = consultId ? await api('getConsultation', consultId) : { patient_id: p.id, date: today(), lieu_id: p.lieu_id };
     editorBox.replaceChildren(await consultationEditor(c, {
       onSaved: () => refresh(),
-      onCancel: () => editorBox.replaceChildren(),
+      onCancel: () => {
+        editorBox.replaceChildren();
+        cardsBox.classList.remove('hidden');
+        toolbar.classList.remove('hidden');
+      },
     }));
+    // L'historique est affiché à côté du formulaire : on masque la liste en dessous.
+    cardsBox.classList.add('hidden');
+    toolbar.classList.add('hidden');
     editorBox.scrollIntoView({ behavior: 'smooth' });
   };
 
@@ -186,14 +200,13 @@ async function renderConsultationsPatient(content, p, lieux) {
     return h('div', { class: 'consult-card' }, header, body);
   });
 
-  put(content, 
-    h('div', { class: 'toolbar' },
-      h('span', { class: 'muted' }, `${list.length} consultation(s)`),
-      h('span', { class: 'spacer' }),
-      h('button', { class: 'primary', onclick: () => openEditor(null) }, 'Nouvelle consultation')),
-    editorBox,
-    ...cards,
-  );
+  put(toolbar,
+    h('span', { class: 'muted' }, `${list.length} consultation(s)`),
+    h('span', { class: 'spacer' }),
+    h('button', { class: 'primary', onclick: () => openEditor(null) }, 'Nouvelle consultation'));
+  put(cardsBox, cards);
+  put(content, toolbar, editorBox, cardsBox);
+  if (location.hash.endsWith('/nouvelle')) openEditor(null);
 }
 
 async function renderFactures(content, patientId) {

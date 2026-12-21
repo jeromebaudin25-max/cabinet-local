@@ -97,3 +97,27 @@ img.preview { max-height: 80px; max-width: 220px; border: 1px solid var(--line);
 .error { color: var(--danger); }
 .grid h2.section { margin: 10px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--accent-dark); }
 .grid h2.section:first-child { margin-top: 0; }
+
+/* Saisie de consultation : formulaire à gauche, historique à droite */
+.editor { margin-bottom: 18px; }
+.banner { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; background: #fff; border: 1px solid var(--line);
+  border-left: 4px solid var(--accent); border-radius: var(--radius); padding: 10px 14px; margin-bottom: 12px; position: sticky; top: -24px; z-index: 2; }
+.banner strong { font-size: 16px; }
+.banner-detail { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--danger); }
+.status { font-weight: 600; padding: 3px 10px; border-radius: 12px; font-size: 13px; }
+.status.ok { background: #e3f5ea; color: #1b6b3a; }
+.status.ko { background: #fdecea; color: var(--danger); }
+.split { display: grid; grid-template-columns: minmax(420px, 1fr) minmax(360px, 1fr); gap: 14px; align-items: start; }
+.split > .panel { margin-bottom: 0; }
+.history { position: sticky; top: 40px; max-height: calc(100vh - 110px); display: flex; flex-direction: column; }
+.history h2 { margin-top: 0; }
+.history input { margin-bottom: 10px; }
+.history-list { overflow: auto; flex: 1; padding-right: 4px; }
+.history-item { border-top: 1px solid var(--line); padding: 10px 0; line-height: 1.45; }
+.history-item:first-child { border-top: none; padding-top: 0; }
+.history-head { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; flex-wrap: wrap; }
+.history-pb { font-style: italic; margin-bottom: 4px; }
+.history-item h4 { margin: 8px 0 2px; font-size: 12px; color: var(--muted); }
+.badge.alt { background: #eef0fb; color: #3b4aa0; }
+.title-row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.title-row h1 { margin-bottom: 4px; }
