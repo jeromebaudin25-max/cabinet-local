@@ -195,11 +195,75 @@ async function renderConsultationsPatient(content, p, lieux) {
   put(content, toolbar, cardsBox);
 }
 
+/** Formulaire « Nouvel encaissement » : lié à une séance sans encaissement, ou libre. */
+async function encaissementForm(patientId, box) {
+  const [seances, lieux, devises, modes, patient] = await Promise.all([
+    api('consultationsSansEncaissement', patientId), api('listParam', 'lieux'), api('listParam', 'devises'),
+    api('listParam', 'modes_reglement'), api('getPatient', patientId),
+  ]);
+  const devDefaut = (devises.find((d) => d.par_defaut) || devises[0] || {}).code || 'EUR';
+  const lieu = (id) => lieux.find((l) => l.id === Number(id));
+  const deviseLieu = (id) => { const l = lieu(id); const d = l && devises.find((x) => x.id === l.devise_id); return d ? d.code : null; };
+  const f = form([
+    { name: 'consultation_id', label: 'Séance concernée', type: 'select', numeric: true,
+      options: seances.map((c) => ({ value: c.id, label: `${frDate(c.date)}${c.methode ? ' · ' + c.methode : ''}${c.tarif ? ' · ' + money(c.tarif, c.devise_code || devDefaut) : ''}` })) },
+    { name: 'date', label: 'Date de la facture *', type: 'date' },
+    { name: 'lieu_id', label: 'Cabinet', type: 'select', numeric: true, options: lieux.filter((l) => l.actif).map((l) => ({ value: l.id, label: l.nom })) },
+    { name: 'designation', label: 'Prestation (vide = « Séance du … »)', wide: true },
+    { name: 'montant', label: 'Montant TTC *', type: 'number', step: '0.01' },
+    { name: 'devise_code', label: 'Devise', type: 'select', options: devises.filter((d) => d.actif).map((d) => ({ value: d.code, label: d.code })) },
+    { name: 'taux_tva', label: 'TVA % (vide = taux du cabinet)', type: 'number', step: '0.1' },
+    { name: 'mode', label: 'Mode de règlement (vide = non réglé)', type: 'select', options: modes.filter((m) => m.actif).map((m) => ({ value: m.libelle, label: m.libelle })) },
+    { name: 'date_paiement', label: 'Réglé le', type: 'date' },
+    { name: 'num_cheque', label: 'N° de chèque' },
+    { name: 'banque', label: 'Banque' },
+    { name: 'titulaire', label: 'Titulaire' },
+  ], { date: today(), date_paiement: today(), lieu_id: patient.lieu_id, devise_code: deviseLieu(patient.lieu_id) || devDefaut });
+  const i = (k) => f.inputs[k].input;
+  const cheque = ['num_cheque', 'banque', 'titulaire'].map((k) => i(k).closest('.field'));
+  const showCheque = () => cheque.forEach((el) => el.classList.toggle('hidden', !/ch[eè]que/i.test(i('mode').value)));
+  showCheque();
+  i('mode').addEventListener('change', showCheque);
+  i('lieu_id').addEventListener('change', () => {
+    const l = lieu(i('lieu_id').value);
+    if (l && deviseLieu(l.id)) i('devise_code').value = deviseLieu(l.id);
+    if (l && l.tarif != null && !i('montant').value) i('montant').value = l.tarif;
+  });
+  i('consultation_id').addEventListener('change', () => {
+    const c = seances.find((x) => x.id === Number(i('consultation_id').value));
+    if (!c) return;
+    i('date').value = c.date;
+    if (c.lieu_id) i('lieu_id').value = String(c.lieu_id);
+    if (c.tarif != null) i('montant').value = c.tarif;
+    if (c.devise_code) i('devise_code').value = c.devise_code;
+  });
+  const save = () => safe(async () => {
+    const data = { ...f.read(), patient_id: patientId };
+    if (!data.date) throw new Error('La date est obligatoire.');
+    if (!(data.montant > 0)) throw new Error('Le montant doit être supérieur à zéro.');
+    await api('createEncaissement', data);
+    toast('Encaissement créé');
+    refresh();
+  });
+  box.replaceChildren(h('div', { class: 'panel' },
+    h('h2', {}, 'Nouvel encaissement'),
+    seances.length ? null : h('p', { class: 'muted' }, 'Toutes les séances de ce patient ont déjà un encaissement : celui-ci sera libre.'),
+    f.el,
+    h('div', { class: 'toolbar' },
+      h('button', { class: 'primary', onclick: save }, 'Enregistrer'),
+      h('button', { onclick: () => box.replaceChildren() }, 'Annuler'))));
+  i('montant').focus();
+}
+
 async function renderFactures(content, patientId) {
   const rows = await api('listFacturesPatient', patientId);
   const total = {};
   for (const r of rows) total[r.devise_code] = (total[r.devise_code] || 0) + (r.total_ttc || 0);
+  const formBox = h('div');
   put(content, 
+    h('div', { class: 'toolbar' },
+      h('button', { class: 'primary', onclick: () => safe(() => encaissementForm(patientId, formBox)) }, 'Nouvel encaissement')),
+    formBox,
     h('p', { class: 'muted' }, `${rows.length} encaissement(s). Total : `,
       Object.entries(total).map(([d, v]) => money(v, d)).join(' + ') || '0'),
     h('div', { class: 'table-wrap' },

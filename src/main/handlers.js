@@ -39,6 +39,8 @@ function createHandlers({ dataDir, version, ui }) {
     saveConsultation: repo.saveConsultation,
     deleteConsultation: repo.deleteConsultation,
     deleteFacture: repo.deleteFacture,
+    consultationsSansEncaissement: repo.consultationsSansEncaissement,
+    createEncaissement: repo.createEncaissement,
     getReglementConsultation: repo.getReglementConsultation,
     etatReglements: repo.etatReglements,
     historiquePatient: repo.historiquePatient,

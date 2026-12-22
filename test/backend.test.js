@@ -286,3 +286,28 @@ test('villes par code postal (France et Suisse)', () => {
   assert.deepStrictEqual(villesPourCP('253', 'France'), []);
   assert.deepStrictEqual(villesPourCP('25300', 'Allemagne'), []);
 });
+
+test('encaissement créé à la main : lié à une séance ou libre', () => {
+  const d = db.get();
+  const pid = repo.savePatient({ nom: 'ENC', prenom: 'Tom' });
+  const c = repo.saveConsultation({ patient_id: pid, date: '2026-12-10', methode: 'EMDR' });
+  assert.deepStrictEqual(repo.consultationsSansEncaissement(pid).map((x) => x.id), [c]);
+
+  const f1 = repo.createEncaissement({ patient_id: pid, consultation_id: c, date: '2026-12-10', montant: 70, taux_tva: 20, mode: 'Espèces' });
+  const r1 = d.prepare('SELECT * FROM factures WHERE id = ?').get(f1);
+  assert.strictEqual(r1.statut, 'brouillon');
+  assert.strictEqual(r1.total_ttc, 70);
+  assert.strictEqual(r1.total_ht, 58.33);
+  assert.match(d.prepare('SELECT designation FROM facture_lignes WHERE facture_id = ?').get(f1).designation, /^Séance EMDR du /);
+  assert.strictEqual(d.prepare('SELECT tarif FROM consultations WHERE id = ?').get(c).tarif, 70);
+  assert.strictEqual(repo.etatReglements(pid).aJour, true);
+  assert.deepStrictEqual(repo.consultationsSansEncaissement(pid), []);
+  assert.throws(() => repo.createEncaissement({ patient_id: pid, consultation_id: c, date: '2026-12-10', montant: 70 }), /déjà un encaissement/);
+
+  const f2 = repo.createEncaissement({ patient_id: pid, date: '2026-12-12', montant: 30, designation: 'Livret', taux_tva: 0 });
+  assert.strictEqual(d.prepare('SELECT consultation_id FROM factures WHERE id = ?').get(f2).consultation_id, null);
+  assert.strictEqual(d.prepare('SELECT count(*) n FROM paiements WHERE facture_id = ?').get(f2).n, 0, 'sans mode : non réglé');
+  assert.strictEqual(repo.etatReglements(pid).aJour, false);
+  assert.throws(() => repo.createEncaissement({ patient_id: pid, date: '2026-12-12', montant: 0 }), /supérieur à zéro/);
+  repo.deletePatient(pid);
+});

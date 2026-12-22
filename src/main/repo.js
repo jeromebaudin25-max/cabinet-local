@@ -223,6 +223,58 @@ function saveReglement(consultationId, reg) {
   else insert('paiements', pay);
 }
 
+/** Séances du patient qui n'ont pas encore d'encaissement. */
+function consultationsSansEncaissement(patientId) {
+  return get()
+    .prepare(
+      `SELECT c.id, c.date, c.methode, c.tarif, c.devise_code, c.lieu_id FROM consultations c
+        WHERE c.patient_id = ? AND NOT EXISTS (SELECT 1 FROM factures f WHERE f.consultation_id = c.id)
+        ORDER BY c.date DESC, c.id DESC`
+    )
+    .all(patientId);
+}
+
+/**
+ * Crée un encaissement saisi à la main : une facture en brouillon (une ligne)
+ * et son paiement. Il peut être lié à une séance ou non.
+ */
+function createEncaissement(d) {
+  const db = get();
+  const p = db.prepare('SELECT * FROM patients WHERE id = ?').get(d.patient_id);
+  if (!p) throw new Error('Patient introuvable.');
+  const ttc = round2(Number(d.montant));
+  if (!(ttc > 0)) throw new Error('Le montant doit être supérieur à zéro.');
+  if (!d.date) throw new Error('La date est obligatoire.');
+  const c = d.consultation_id ? db.prepare('SELECT * FROM consultations WHERE id = ? AND patient_id = ?').get(d.consultation_id, d.patient_id) : null;
+  if (d.consultation_id && !c) throw new Error('Séance introuvable.');
+  if (c && db.prepare('SELECT 1 FROM factures WHERE consultation_id = ?').get(c.id)) throw new Error('Cette séance a déjà un encaissement.');
+  const lieuId = d.lieu_id || (c && c.lieu_id) || p.lieu_id || null;
+  const taux = d.taux_tva != null && d.taux_tva !== '' ? Number(d.taux_tva) : tauxTva(lieuId);
+  const ht = round2(ttc / (1 + taux / 100));
+  const devise = d.devise_code || (c && c.devise_code) || 'EUR';
+  const designation = (d.designation || '').trim() || (c ? `Séance${c.methode ? ' ' + c.methode : ''} du ${dateLongue(c.date)}.` : 'Prestation');
+  return db.transaction(() => {
+    if (c) db.prepare('UPDATE consultations SET tarif = ?, devise_code = ? WHERE id = ?').run(ttc, devise, c.id);
+    const fid = insert('factures', {
+      date: d.date, patient_id: p.id, consultation_id: c ? c.id : null, lieu_id: lieuId,
+      destinataire_nom: p.payeur_nom || [p.nom, p.prenom].filter(Boolean).join(' '),
+      destinataire_adresse1: p.payeur_nom ? p.payeur_adresse1 : p.adresse1,
+      destinataire_adresse2: p.payeur_nom ? p.payeur_adresse2 : p.adresse2,
+      destinataire_cp: p.payeur_nom ? p.payeur_cp : p.cp,
+      destinataire_ville: p.payeur_nom ? p.payeur_ville : p.ville,
+      devise_code: devise, total_ht: ht, total_taxe: round2(ttc - ht), total_ttc: ttc, statut: 'brouillon',
+    });
+    insert('facture_lignes', { facture_id: fid, ordre: 0, designation, quantite: 1, prix_ht: ht, taux_taxe: taux });
+    if (d.mode) {
+      insert('paiements', {
+        facture_id: fid, date: d.date_paiement || d.date, montant: ttc, devise_code: devise, mode: d.mode,
+        num_cheque: d.num_cheque || null, banque: d.banque || null, titulaire: d.titulaire || null,
+      });
+    }
+    return fid;
+  })();
+}
+
 /** Règlement déjà saisi pour une consultation (le premier paiement trouvé). */
 function getReglementConsultation(consultationId) {
   return get()
@@ -393,6 +445,7 @@ function stats() {
 module.exports = {
   listPatients, getPatient, savePatient, deletePatient, liensPatient,
   listConsultations, getConsultation, saveConsultation, deleteConsultation, deleteFacture,
+  consultationsSansEncaissement, createEncaissement,
   getReglementConsultation, etatReglements, historiquePatient,
   listFacturesPatient, listJournalPatient,
   listParam, saveParam, deleteParam, getPraticien, savePraticien,
