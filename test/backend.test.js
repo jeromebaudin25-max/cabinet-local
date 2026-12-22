@@ -248,3 +248,31 @@ test('sauvegarde programmée à 22h', () => {
   assert.ok(backup.isScheduledDue(d(22, 1, 21).toISOString(), '22:00', d(22, 1)), 'le lendemain, de nouveau due');
   assert.ok(!backup.isScheduledDue(null, '', d(23)), 'heure vide : désactivée');
 });
+
+test('suppressions : encaissement, séance, patient', () => {
+  const factures = require('../src/main/factures');
+  const d = db.get();
+  const n = (t) => d.prepare(`SELECT count(*) n FROM ${t}`).get().n;
+  const pid = repo.savePatient({ nom: 'SUPPR', prenom: 'Léa' });
+  const c1 = repo.saveConsultation({ patient_id: pid, date: '2026-12-01', tarif: 60, reglement: { mode: 'CB', montant: 60, date: '2026-12-01' } });
+  const c2 = repo.saveConsultation({ patient_id: pid, date: '2026-12-08', tarif: 60, reglement: { mode: 'CB', montant: 60, date: '2026-12-08' } });
+  const c3 = repo.saveConsultation({ patient_id: pid, date: '2026-12-15', tarif: 60, reglement: { mode: 'CB', montant: 60, date: '2026-12-15' } });
+  const fid = (c) => d.prepare('SELECT id FROM factures WHERE consultation_id = ?').get(c).id;
+  factures.validerFactures([fid(c1), fid(c2), fid(c3)]);
+  const avant = { f: n('factures'), p: n('paiements'), c: n('consultations') };
+
+  repo.deleteFacture(fid(c1));
+  assert.strictEqual(n('factures'), avant.f - 1);
+  assert.strictEqual(n('paiements'), avant.p - 1);
+  assert.strictEqual(n('consultations'), avant.c, 'la séance reste');
+
+  repo.deleteConsultation(c2);
+  assert.strictEqual(n('consultations'), avant.c - 1);
+  assert.strictEqual(n('factures'), avant.f - 2);
+
+  assert.deepStrictEqual(repo.liensPatient(pid), { consultations: 2, factures: 1, facturesValidees: 1 });
+  repo.deletePatient(pid);
+  assert.strictEqual(n('consultations'), avant.c - 3);
+  assert.strictEqual(n('factures'), avant.f - 3);
+  assert.strictEqual(n('paiements'), avant.p - 3);
+});

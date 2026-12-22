@@ -116,7 +116,7 @@ export async function renderSeance(view, patientId, consultId) {
     back();
   };
   const del = () => safe(async () => {
-    if (!confirm('Supprimer cette séance ?')) return;
+    if (!confirm('Supprimer cette séance ? La facture et le règlement qui lui sont liés seront supprimés aussi.')) return;
     await api('deleteConsultation', c.id);
     toast('Séance supprimée');
     back();

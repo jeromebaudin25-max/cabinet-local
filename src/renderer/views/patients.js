@@ -138,7 +138,10 @@ function renderFiche(content, p, lieux) {
     else location.hash = `#/patients/${newId}/consultations`;
   });
   const del = () => safe(async () => {
-    if (!confirm('Supprimer définitivement ce patient et toutes ses consultations ?')) return;
+    const l = await api('liensPatient', p.id);
+    let msg = `Supprimer définitivement ce patient, ses ${l.consultations} consultation(s) et ses ${l.factures} encaissement(s) ?`;
+    if (l.facturesValidees) msg += `\n\nAttention : ${l.facturesValidees} facture(s) numérotée(s) disparaîtront aussi de votre comptabilité.`;
+    if (!confirm(msg)) return;
     await api('deletePatient', p.id);
     toast('Patient supprimé');
     location.hash = '#/patients';
@@ -203,13 +206,24 @@ async function renderFactures(content, patientId) {
       h('table', {},
         h('thead', {}, h('tr', {},
           h('th', {}, 'Date'), h('th', {}, 'N° facture'), h('th', {}, 'Prestation'), h('th', {}, 'Mode'),
-          h('th', {}, 'Payé le'), h('th', { class: 'num' }, 'HT'), h('th', { class: 'num' }, 'TVA'), h('th', { class: 'num' }, 'TTC'))),
+          h('th', {}, 'Payé le'), h('th', { class: 'num' }, 'HT'), h('th', { class: 'num' }, 'TVA'), h('th', { class: 'num' }, 'TTC'), h('th', {}, ''))),
         h('tbody', {}, rows.map((r) => h('tr', { class: 'clickable', title: 'Ouvrir le PDF', onclick: () => safe(() => window.cab.factures.ouvrir(r.id)) },
           h('td', {}, frDate(r.date)), h('td', {}, r.numero || ''), h('td', {}, r.designation || ''),
           h('td', {}, r.modes || ''), h('td', {}, frDate(r.paye_le)),
           h('td', { class: 'num' }, money(r.total_ht, r.devise_code)),
           h('td', { class: 'num' }, r.total_taxe ? money(r.total_taxe, r.devise_code) : ''),
-          h('td', { class: 'num' }, money(r.total_ttc, r.devise_code)))))),
+          h('td', { class: 'num' }, money(r.total_ttc, r.devise_code)),
+          h('td', {}, h('button', { class: 'small danger', title: 'Supprimer cet encaissement', onclick: (e) => {
+            e.stopPropagation();
+            safe(async () => {
+              let msg = `Supprimer l'encaissement du ${frDate(r.date)} (${money(r.total_ttc, r.devise_code)}) ?`;
+              if (r.numero) msg += `\n\nAttention : la facture n° ${r.numero} disparaîtra aussi de votre comptabilité.`;
+              if (!confirm(msg)) return;
+              await api('deleteFacture', r.id);
+              toast('Encaissement supprimé');
+              refresh();
+            });
+          } }, 'Supprimer')))))),
     ),
     h('p', { class: 'muted' }, 'Cliquez sur une ligne pour ouvrir la facture en PDF.'),
   );
@@ -220,7 +234,7 @@ async function renderJournal(content, patientId) {
   put(content, 
     rows.length
       ? h('div', { class: 'table-wrap' }, h('table', {},
-          h('tbody', {}, rows.map((r) => h('tr', { class: 'clickable', title: 'Ouvrir le PDF', onclick: () => safe(() => window.cab.factures.ouvrir(r.id)) }, h('td', { style: null }, frDate(r.date)), h('td', {}, r.intitule))))))
+          h('tbody', {}, rows.map((r) => h('tr', {}, h('td', {}, frDate(r.date)), h('td', {}, r.intitule))))))
       : h('p', { class: 'muted' }, 'Aucun historique.'),
   );
 }

@@ -95,13 +95,21 @@ function savePatient(data) {
   return insert('patients', row);
 }
 
+/** Ce qu'emporte la suppression d'un patient (pour l'avertissement). */
+function liensPatient(id) {
+  const db = get();
+  return {
+    consultations: db.prepare('SELECT count(*) n FROM consultations WHERE patient_id = ?').get(id).n,
+    factures: db.prepare('SELECT count(*) n FROM factures WHERE patient_id = ?').get(id).n,
+    facturesValidees: db.prepare("SELECT count(*) n FROM factures WHERE patient_id = ? AND statut <> 'brouillon'").get(id).n,
+  };
+}
+
+/** Supprime le patient avec ses consultations, ses factures et son historique. */
 function deletePatient(id) {
-  const nbFactures = get().prepare("SELECT count(*) n FROM factures WHERE patient_id = ? AND statut <> 'brouillon'").get(id).n;
-  if (nbFactures > 0) {
-    throw new Error('Ce patient a des factures validées : il ne peut pas être supprimé.');
-  }
   get().transaction(() => {
-    get().prepare("DELETE FROM factures WHERE patient_id = ? AND statut = 'brouillon'").run(id);
+    get().prepare('DELETE FROM factures WHERE patient_id = ?').run(id);
+    get().prepare('DELETE FROM consultations WHERE patient_id = ?').run(id);
     get().prepare('DELETE FROM patients WHERE id = ?').run(id);
   })();
 }
@@ -273,12 +281,19 @@ function historiquePatient(patientId, excludeId = null) {
     .all(patientId, excludeId, excludeId);
 }
 
+/** Supprime la séance et la facture qui lui est liée. */
 function deleteConsultation(id) {
-  const linked = get().prepare("SELECT count(*) n FROM factures WHERE consultation_id = ? AND statut <> 'brouillon'").get(id).n;
-  if (linked > 0) throw new Error('Cette consultation est facturée : elle ne peut pas être supprimée.');
   get().transaction(() => {
-    get().prepare("DELETE FROM factures WHERE consultation_id = ? AND statut = 'brouillon'").run(id);
+    get().prepare('DELETE FROM factures WHERE consultation_id = ?').run(id);
     get().prepare('DELETE FROM consultations WHERE id = ?').run(id);
+  })();
+}
+
+/** Supprime un encaissement : la facture, ses lignes et ses paiements. */
+function deleteFacture(id) {
+  get().transaction(() => {
+    get().prepare('DELETE FROM factures WHERE avoir_de = ?').run(id);
+    get().prepare('DELETE FROM factures WHERE id = ?').run(id);
   })();
 }
 
@@ -376,8 +391,8 @@ function stats() {
 }
 
 module.exports = {
-  listPatients, getPatient, savePatient, deletePatient,
-  listConsultations, getConsultation, saveConsultation, deleteConsultation,
+  listPatients, getPatient, savePatient, deletePatient, liensPatient,
+  listConsultations, getConsultation, saveConsultation, deleteConsultation, deleteFacture,
   getReglementConsultation, etatReglements, historiquePatient,
   listFacturesPatient, listJournalPatient,
   listParam, saveParam, deleteParam, getPraticien, savePraticien,

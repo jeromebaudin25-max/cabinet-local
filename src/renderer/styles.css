@@ -164,3 +164,4 @@ img.preview { max-height: 80px; max-width: 220px; border: 1px solid var(--line);
 .presets button:first-child { border-radius: 6px 0 0 6px; }
 .presets button:last-child { border-radius: 0 6px 6px 0; }
 .presets button.active { background: #e6f4f2; border-color: var(--accent); color: var(--accent-dark); position: relative; }
+button.small { padding: 2px 8px; font-size: 12px; }
