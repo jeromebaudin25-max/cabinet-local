@@ -238,3 +238,13 @@ test('factures : modèles, numérotation, mise en page, nom de fichier', () => {
   assert.ok(html.includes('MA SAS') && html.includes(`20261105/${compteur}`) && html.includes('TEST'));
   assert.strictEqual(factures.nomFichier(f2), `20261105_${compteur}-[Z]-(TEST Zoé).pdf`);
 });
+
+test('sauvegarde programmée à 22h', () => {
+  const d = (h, m = 0, j = 22) => new Date(2026, 11, j, h, m);
+  assert.ok(!backup.isScheduledDue(null, '22:00', d(21, 59)));
+  assert.ok(backup.isScheduledDue(null, '22:00', d(22, 0)));
+  assert.ok(backup.isScheduledDue(d(9).toISOString(), '22:00', d(22, 5)), 'sauvegarde du matin : celle de 22h reste due');
+  assert.ok(!backup.isScheduledDue(d(22, 1).toISOString(), '22:00', d(23, 30)), 'une seule fois par jour');
+  assert.ok(backup.isScheduledDue(d(22, 1, 21).toISOString(), '22:00', d(22, 1)), 'le lendemain, de nouveau due');
+  assert.ok(!backup.isScheduledDue(null, '', d(23)), 'heure vide : désactivée');
+});

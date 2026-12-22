@@ -11,14 +11,16 @@ export async function renderSauvegarde(view) {
   const conf = await window.cab.backup.conf();
   const freq = h('select', {}, FREQUENCES.map(([v, l]) => h('option', { value: String(v) }, l)));
   freq.value = String(conf.frequence_jours ?? 1);
+  const heure = h('input', { type: 'time', value: conf.heure || '' });
   const restorePwd = h('input', { type: 'password' });
   const keep = h('input', { type: 'number', min: '1', value: String(conf.conserver ?? 10) });
   const saveConf = () => safe(async () => {
-    await window.cab.backup.setConf({ frequence_jours: Number(freq.value), conserver: Number(keep.value) });
+    await window.cab.backup.setConf({ frequence_jours: Number(freq.value), conserver: Number(keep.value), heure: heure.value });
     toast('Réglages enregistrés');
   });
   freq.addEventListener('change', saveConf);
   keep.addEventListener('change', saveConf);
+  heure.addEventListener('change', saveConf);
 
   put(view, 
     h('h1', {}, 'Sauvegarde'),
@@ -30,6 +32,7 @@ export async function renderSauvegarde(view) {
         conf.dossier ? h('button', { onclick: () => window.cab.backup.openFolder() }, 'Ouvrir le dossier') : null),
       h('div', { class: 'grid' },
         h('div', { class: 'field' }, h('label', {}, 'Sauvegarde automatique à la fermeture'), freq),
+        h('div', { class: 'field' }, h('label', {}, 'Sauvegarde chaque jour à (si le logiciel est ouvert, vide = jamais)'), heure),
         h('div', { class: 'field' }, h('label', {}, 'Nombre de sauvegardes conservées'), keep)),
       h('p', { class: 'muted' }, `Dernière sauvegarde : ${frDateTime(conf.derniere)}`),
       h('button', {

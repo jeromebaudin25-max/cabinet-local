@@ -47,6 +47,18 @@ function isDue(lastIso, days) {
 }
 
 /**
+ * Sauvegarde programmée chaque jour à l'heure `heure` ("22:00") : due si
+ * l'heure est passée aujourd'hui et qu'aucune sauvegarde n'a été faite depuis.
+ */
+function isScheduledDue(lastIso, heure, now = new Date()) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(heure || ''));
+  if (!m) return false;
+  const seuil = new Date(now.getFullYear(), now.getMonth(), now.getDate(), Number(m[1]), Number(m[2]));
+  if (now < seuil) return false;
+  return !lastIso || new Date(lastIso) < seuil;
+}
+
+/**
  * Restaure `source` à la place de la base `dbFile`. La base actuelle est
  * d'abord mise de côté. Le mot de passe doit ouvrir la sauvegarde.
  */
@@ -62,4 +74,4 @@ function restore(source, dbFile, password) {
   db.open(dbFile, password);
 }
 
-module.exports = { createBackup, listBackups, isDue, restore, EXT };
+module.exports = { createBackup, listBackups, isDue, isScheduledDue, restore, EXT };

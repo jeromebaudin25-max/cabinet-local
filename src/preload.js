@@ -24,6 +24,10 @@ contextBridge.exposeInMainWorld('cab', {
     now: () => call('backup:now'),
     restore: (pwd) => call('backup:restore', pwd),
     openFolder: () => call('backup:openFolder'),
+    onDone: (cb) => {
+      ipcRenderer.removeAllListeners('backup:done');
+      ipcRenderer.on('backup:done', (_e, r) => cb(r));
+    },
   },
   import: {
     choose: () => call('import:choose'),

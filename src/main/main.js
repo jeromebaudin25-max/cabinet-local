@@ -3,6 +3,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { createHandlers } = require('./handlers');
+const { setupUpdates } = require('./updates');
 
 let win = null;
 let closing = false;
@@ -82,6 +83,12 @@ app.whenReady().then(() => {
     ipcMain.handle(channel, (_e, ...args) => fn(...args));
   }
   createWindow();
+  // Sauvegarde programmée (22h par défaut) : vérifiée chaque minute tant que le logiciel est ouvert.
+  setInterval(() => {
+    const err = app_.backupScheduled();
+    if (err) console.error('Sauvegarde programmée :', err);
+  }, 60 * 1000);
+  if (app.isPackaged) setupUpdates(() => win);
 });
 
 app.on('window-all-closed', () => {

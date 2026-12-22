@@ -22,6 +22,7 @@ function createHandlers({ dataDir, version, ui }) {
       frequence_jours: repo.getReglage('sauvegarde_frequence_jours', 1),
       conserver: repo.getReglage('sauvegarde_conserver', 10),
       derniere: repo.getReglage('sauvegarde_derniere', null),
+      heure: repo.getReglage('sauvegarde_heure', '22:00'),
     };
   }
 
@@ -97,6 +98,7 @@ function createHandlers({ dataDir, version, ui }) {
 
     'backup:setConf': (conf) => {
       if (conf.frequence_jours != null) repo.setReglage('sauvegarde_frequence_jours', Number(conf.frequence_jours));
+      if (conf.heure !== undefined) repo.setReglage('sauvegarde_heure', conf.heure || '');
       if (conf.conserver != null) repo.setReglage('sauvegarde_conserver', Math.max(1, Number(conf.conserver)));
       return true;
     },
@@ -199,7 +201,23 @@ function createHandlers({ dataDir, version, ui }) {
     }
   }
 
-  return { handlers, backupOnClose, close: () => db.close() };
+  /** Sauvegarde programmée (appelée chaque minute) : faite une fois par jour à l'heure choisie. */
+  function backupScheduled(now = new Date()) {
+    if (!db.isOpen()) return null;
+    const conf = backupConf();
+    if (!conf.dossier || !backup.isScheduledDue(conf.derniere, conf.heure, now)) return null;
+    try {
+      const file = backup.createBackup(conf.dossier, conf.conserver);
+      repo.setReglage('sauvegarde_derniere', now.toISOString());
+      ui.send('backup:done', { ok: true, file });
+      return null;
+    } catch (e) {
+      ui.send('backup:done', { ok: false, message: e.message });
+      return e;
+    }
+  }
+
+  return { handlers, backupOnClose, backupScheduled, close: () => db.close() };
 }
 
 module.exports = { createHandlers };

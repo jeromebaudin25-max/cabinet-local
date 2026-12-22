@@ -1,6 +1,6 @@
 {
   "name": "cabinet-local",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Logiciel local de gestion de cabinet : patients, consultations, factures",
   "main": "src/main/main.js",
   "scripts": {
@@ -13,6 +13,7 @@
   "license": "UNLICENSED",
   "dependencies": {
     "better-sqlite3-multiple-ciphers": "^13.2.0",
+    "electron-updater": "^6.8.11",
     "exceljs": "^4.4.0"
   },
   "devDependencies": {
@@ -51,6 +52,14 @@
     },
     "directories": {
       "output": "dist"
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "jeromebaudin25-max",
+        "repo": "cabinet-local",
+        "releaseType": "release"
+      }
+    ]
   }
 }

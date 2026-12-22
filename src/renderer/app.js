@@ -1,4 +1,4 @@
-import { h, safe } from './ui.js';
+import { h, safe, toast } from './ui.js';
 import { renderPatients, renderPatient } from './views/patients.js';
 import { renderConsultations } from './views/consultations.js';
 import { renderSeance } from './views/seance.js';
@@ -42,6 +42,7 @@ function showApp(version) {
   document.getElementById('app').classList.remove('hidden');
   document.getElementById('version').textContent = version ? `Version ${version}` : '';
   window.addEventListener('hashchange', route);
+  window.cab.backup.onDone((r) => (r.ok ? toast('Sauvegarde automatique effectuée') : toast(`Sauvegarde automatique échouée : ${r.message}`)));
   route();
 }
 
