@@ -40,6 +40,16 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
       # Sur main, la version de package.json est publiée : le logiciel la proposera en mise à jour.
+      # La version est créée d'abord, pour éviter que deux envois simultanés se gênent.
+      - name: Créer la version dans GitHub
+        if: ${{ github.ref == 'refs/heads/main' }}
+        shell: bash
+        run: |
+          V=v$(node -p "require('./package.json').version")
+          gh release view "$V" >/dev/null 2>&1 || gh release create "$V" --target "$GITHUB_SHA" --title "$V" --notes "Version $V"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Construire et publier la version
         if: ${{ github.ref == 'refs/heads/main' }}
         run: npx electron-builder --win --x64 --publish always
