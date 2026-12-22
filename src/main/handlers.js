@@ -7,6 +7,7 @@ const path = require('path');
 const db = require('./db');
 const repo = require('./repo');
 const backup = require('./backup');
+const { villesPourCP } = require('./codesPostaux');
 const importConsult = require('./importConsult');
 const factures = require('./factures');
 const os = require('os');
@@ -31,6 +32,7 @@ function createHandlers({ dataDir, version, ui }) {
     getPatient: repo.getPatient,
     savePatient: repo.savePatient,
     deletePatient: repo.deletePatient,
+    villesPourCP,
     liensPatient: repo.liensPatient,
     listConsultations: repo.listConsultations,
     getConsultation: repo.getConsultation,

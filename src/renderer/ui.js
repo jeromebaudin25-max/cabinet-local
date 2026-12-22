@@ -72,6 +72,29 @@ export function age(iso) {
  * fields: [{ name, label, type: text|date|number|textarea|select|checkbox|email|tel, options, wide }]
  * Retourne { el, read() }.
  */
+function suggestVilles(cpInput, villeInput, paysInput) {
+  const choix = h('div', { class: 'suggestions' });
+  villeInput.after(choix);
+  let tour = 0;
+  const maj = async () => {
+    const t = ++tour;
+    const villes = await api('villesPourCP', cpInput.value, paysInput ? paysInput.value : '');
+    if (t !== tour) return;
+    choix.replaceChildren();
+    if (villes.length === 1 && villeInput.value.trim().toUpperCase() !== villes[0]) {
+      villeInput.value = villes[0];
+      villeInput.dispatchEvent(new Event('input', { bubbles: true }));
+    } else if (villes.length > 1 && !villes.includes(villeInput.value.trim().toUpperCase())) {
+      choix.append(...villes.map((v) => h('button', { type: 'button', class: 'small', onclick: () => {
+        villeInput.value = v;
+        villeInput.dispatchEvent(new Event('input', { bubbles: true }));
+        choix.replaceChildren();
+      } }, v)));
+    }
+  };
+  cpInput.addEventListener('input', () => { if (/^\d{4,5}$/.test(cpInput.value.trim())) maj().catch(() => {}); else choix.replaceChildren(); });
+}
+
 export function form(fields, values = {}) {
   const inputs = {};
   const grid = h('div', { class: 'grid' });
@@ -101,6 +124,12 @@ export function form(fields, values = {}) {
     } else {
       grid.append(h('div', { class: 'field' + (f.wide ? ' wide' : '') }, h('label', {}, f.label), input));
     }
+  }
+  // Code postal : propose les villes correspondantes (cp -> ville, payeur_cp -> payeur_ville…).
+  for (const name of Object.keys(inputs)) {
+    if (!/(^|_)cp$/.test(name)) continue;
+    const ville = inputs[name.replace(/cp$/, 'ville')];
+    if (ville) suggestVilles(inputs[name].input, ville.input, (inputs[name.replace(/cp$/, 'pays')] || {}).input);
   }
   return {
     el: grid,

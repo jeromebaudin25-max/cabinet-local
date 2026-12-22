@@ -276,3 +276,13 @@ test('suppressions : encaissement, séance, patient', () => {
   assert.strictEqual(n('factures'), avant.f - 3);
   assert.strictEqual(n('paiements'), avant.p - 3);
 });
+
+test('villes par code postal (France et Suisse)', () => {
+  const { villesPourCP } = require('../src/main/codesPostaux');
+  assert.ok(villesPourCP('25300', 'France').includes('PONTARLIER'));
+  assert.ok(villesPourCP('25000', '').includes('BESANCON'));
+  assert.ok(villesPourCP('2300', 'Suisse').includes('LA CHAUX-DE-FONDS'));
+  assert.ok(villesPourCP('1400', '').includes('YVERDON-LES-BAINS'));
+  assert.deepStrictEqual(villesPourCP('253', 'France'), []);
+  assert.deepStrictEqual(villesPourCP('25300', 'Allemagne'), []);
+});

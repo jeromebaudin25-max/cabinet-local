@@ -45,3 +45,7 @@ Organisation :
 - `src/main/schema.js` : migrations de la base (en ajouter, ne jamais modifier une migration publiée)
 - `src/renderer/` : interface (HTML, CSS, JavaScript sans framework)
 - `test/` : tests avec des données fictives uniquement
+
+## Données des codes postaux
+
+France : La Poste / Etalab (paquet `codes-postaux`, Licence Ouverte). Suisse : GeoNames (CC BY 4.0).

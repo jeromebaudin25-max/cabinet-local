@@ -1,6 +1,6 @@
 {
   "name": "cabinet-local",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Logiciel local de gestion de cabinet : patients, consultations, factures",
   "main": "src/main/main.js",
   "scripts": {
