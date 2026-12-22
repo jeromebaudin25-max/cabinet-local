@@ -34,14 +34,14 @@ jobs:
         run: npx electron-builder install-app-deps
 
       - name: Construire l'installateur
-        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        if: ${{ github.ref != 'refs/heads/main' }}
         run: npx electron-builder --win --x64 --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
-      # Une étiquette vX.Y.Z publie une version : le logiciel la proposera en mise à jour.
+      # Sur main, la version de package.json est publiée : le logiciel la proposera en mise à jour.
       - name: Construire et publier la version
-        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        if: ${{ github.ref == 'refs/heads/main' }}
         run: npx electron-builder --win --x64 --publish always
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
