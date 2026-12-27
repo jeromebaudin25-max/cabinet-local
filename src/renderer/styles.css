@@ -192,3 +192,5 @@ button.small { padding: 2px 8px; font-size: 12px; }
 .jauge-box.compact .jauge-reste.warn { color: #ffd38a; }
 .jauge-box.compact .jauge-reste.ko { color: #ffb4a8; }
 .jauge-box.compact .jauge-fill.ok { background: #5fd6c8; }
+label.check { display: flex; gap: 8px; align-items: center; margin: 10px 0; }
+td.actions { white-space: nowrap; }

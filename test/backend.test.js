@@ -342,3 +342,17 @@ test('franchise de TVA : réglages et chiffre d\'affaires encaissé de l\'année
   repo.deletePatient(pid);
   repo.saveFranchise({ active: false });
 });
+
+test('rangement des PDF : nom réglable et sous-dossiers', () => {
+  const factures = require('../src/main/factures');
+  const lieu = repo.saveParam('lieux', { nom: 'Cabinet Q', code: 'Q', actif: 1 });
+  const pid = repo.savePatient({ nom: 'RANGE', prenom: 'Éva' });
+  const fid = repo.createEncaissement({ patient_id: pid, date: '2027-03-05', lieu_id: lieu, montant: 65, mode: 'CB' });
+  assert.strictEqual(factures.cheminFacture(fid, null), `brouillon-${fid}-[Q]-(RANGE Éva).pdf`);
+  factures.validerFactures([fid]);
+  const num = db.get().prepare('SELECT numero FROM factures WHERE id = ?').get(fid).numero.replace('/', '_');
+  assert.strictEqual(factures.cheminFacture(fid, '{annee}/{mois} - {nom_mois}\\{cabinet}/{numero} {patient}'), `2027/03 - Mars/Q/${num} RANGE Éva.pdf`);
+  assert.strictEqual(factures.cheminFacture(fid, '../{date}:{nom}?'), '20270305RANGE.pdf', 'pas de remontée de dossier ni de caractère interdit');
+  assert.strictEqual(factures.cheminFacture(fid, '{inconnu}'), '{inconnu}.pdf');
+  repo.deletePatient(pid);
+});

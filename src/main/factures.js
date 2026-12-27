@@ -1,7 +1,7 @@
 'use strict';
 // Factures : modèles paramétrables, numérotation, validation et mise en page (HTML pour le PDF).
 const { get } = require('./db');
-const { dateCourte, dateLongue, montant } = require('./format');
+const { dateCourte, dateLongue, nomMois, montant } = require('./format');
 
 const MODELE_COLS = [
   'nom', 'titre', 'emetteur_nom', 'emetteur_sous_titre', 'adresse1', 'adresse2', 'cp', 'ville', 'telephone',
@@ -297,16 +297,63 @@ function documentHtml(ids) {
   return `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><style>${CSS}</style></head><body>${sections.join('')}</body></html>`;
 }
 
-/** Nom de fichier comme dans Consult : 20261218_8403-[C]-(NOM Prénom).pdf */
-function nomFichier(id) {
+// ---------- Rangement des PDF ----------
+
+// Nom par défaut, comme dans Consult : 20261218_8403-[C]-(NOM Prénom)
+const MODELE_NOM_DEFAUT = '{numero}-[{cabinet}]-({patient})';
+
+const ETIQUETTES = {
+  numero: 'numéro de facture (20261218_8403)',
+  annee: 'année (2026)',
+  mois: 'mois en chiffres (12)',
+  nom_mois: 'mois en lettres (Décembre)',
+  jour: 'jour (18)',
+  date: 'date (20261218)',
+  cabinet: 'code du cabinet (C)',
+  cabinet_nom: 'nom du cabinet',
+  nom: 'nom du patient',
+  prenom: 'prénom du patient',
+  patient: 'NOM Prénom',
+  montant: 'montant TTC (65,00)',
+};
+
+const propre = (s) => String(s).replace(/[<>:"\\|?*\x00-\x1f]/g, '').replace(/\s+/g, ' ').trim();
+
+/**
+ * Chemin relatif du PDF d'une facture selon un modèle de nom. Un « / » ou un
+ * « \\ » crée des sous-dossiers, par exemple « {annee}/{mois} - {nom_mois}/{numero} ».
+ */
+function cheminFacture(id, modele) {
   const f = getFactureComplete(id);
-  const num = (f.numero || `brouillon-${f.id}`).replace(/\//g, '_');
-  const code = f.lieu && f.lieu.code ? `-[${f.lieu.code}]` : '';
-  const qui = f.patient ? `-(${[f.patient.nom, f.patient.prenom].filter(Boolean).join(' ')})` : '';
-  return `${num}${code}${qui}.pdf`.replace(/[<>:"\\|?*]/g, '');
+  const [a, m, j] = String(f.date).split('-');
+  const v = {
+    numero: (f.numero || `brouillon-${f.id}`).replace(/\//g, '_'),
+    annee: a, mois: m, nom_mois: nomMois(Number(m)), jour: j, date: `${a}${m}${j}`,
+    cabinet: (f.lieu && f.lieu.code) || '', cabinet_nom: (f.lieu && f.lieu.nom) || '',
+    nom: (f.patient && f.patient.nom) || '', prenom: (f.patient && f.patient.prenom) || '',
+    patient: f.patient ? [f.patient.nom, f.patient.prenom].filter(Boolean).join(' ') : '',
+    montant: montant(f.total_ttc).replace(/\s*[^\d,.-]+$/, ''),
+  };
+  const segments = String(modele || MODELE_NOM_DEFAUT)
+    .split(/[\\/]+/)
+    .map((seg) => propre(seg.replace(/\{(\w+)\}/g, (x, k) => (k in v ? v[k] : x)).replace(/\[\s*\]|\(\s*\)/g, '').replace(/-{2,}/g, '-').replace(/^[-_ ]+|[-_ .]+$/g, '')))
+    .filter((seg) => seg && seg !== '.' && seg !== '..');
+  if (!segments.length) segments.push(v.numero);
+  return segments.join('/') + '.pdf';
+}
+
+/** Une facture récente, pour montrer un exemple de nom. */
+function exempleId() {
+  const r = get().prepare('SELECT id FROM factures ORDER BY numero IS NULL, date DESC, id DESC LIMIT 1').get();
+  return r ? r.id : null;
+}
+
+/** Nom de fichier simple (sans sous-dossier), pour un PDF temporaire. */
+function nomFichier(id) {
+  return cheminFacture(id, MODELE_NOM_DEFAUT);
 }
 
 module.exports = {
   ensureModeleDefaut, listModeles, saveModele, deleteModele, modelePourLieu,
-  mentionTva, listFactures, getFactureComplete, prochainNumero, validerFactures, documentHtml, nomFichier,
+  mentionTva, listFactures, getFactureComplete, prochainNumero, validerFactures, documentHtml, nomFichier, cheminFacture, exempleId, ETIQUETTES, MODELE_NOM_DEFAUT,
 };

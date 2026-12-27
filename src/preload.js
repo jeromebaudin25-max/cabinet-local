@@ -41,6 +41,13 @@ contextBridge.exposeInMainWorld('cab', {
     exporter: (opts) => call('factures:export', opts),
     ouvrir: (id) => call('factures:ouvrir', id),
     openFolder: (d) => call('factures:openFolder', d),
+    enregistrer: (id, opts) => call('factures:enregistrer', id, opts),
+  },
+  impression: {
+    conf: () => call('impression:conf'),
+    setConf: (c) => call('impression:setConf', c),
+    chooseDossier: () => call('impression:chooseDossier'),
+    apercu: (m) => call('impression:apercu', m),
   },
   chooseImage: () => call('file:chooseImage'),
 });

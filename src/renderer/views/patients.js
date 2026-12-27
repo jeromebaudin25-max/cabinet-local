@@ -277,7 +277,13 @@ async function renderFactures(content, patientId) {
           h('td', { class: 'num' }, money(r.total_ht, r.devise_code)),
           h('td', { class: 'num' }, r.total_taxe ? money(r.total_taxe, r.devise_code) : ''),
           h('td', { class: 'num' }, money(r.total_ttc, r.devise_code)),
-          h('td', {}, h('button', { class: 'small danger', title: 'Supprimer cet encaissement', onclick: (e) => {
+          h('td', { class: 'actions' }, h('button', { class: 'small', title: 'Enregistrer la facture en PDF dans le dossier des factures', onclick: (e) => {
+            e.stopPropagation();
+            safe(async () => {
+              const file = await window.cab.factures.enregistrer(r.id);
+              if (file) { toast('Facture enregistrée en PDF'); if (!r.numero) refresh(); }
+            });
+          } }, 'PDF'), ' ', h('button', { class: 'small danger', title: 'Supprimer cet encaissement', onclick: (e) => {
             e.stopPropagation();
             safe(async () => {
               let msg = `Supprimer l'encaissement du ${frDate(r.date)} (${money(r.total_ttc, r.devise_code)}) ?`;

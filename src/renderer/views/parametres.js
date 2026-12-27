@@ -8,6 +8,7 @@ const TABS = [
   ['methodes', 'Méthodes'],
   ['modes_reglement', 'Modes de règlement'],
   ['protocoles', 'Protocoles'],
+  ['impression', 'Impression des factures'],
   ['franchise', 'Franchise de TVA'],
   ['securite', 'Mot de passe'],
 ];
@@ -24,6 +25,7 @@ export async function renderParametres(view, tab = 'praticien') {
   if (tab === 'praticien') return renderPraticien(content);
   if (tab === 'securite') return renderSecurite(content);
   if (tab === 'franchise') return renderFranchise(content);
+  if (tab === 'impression') return renderImpression(content);
   if (tab === 'modeles') return renderModeles(content);
   return renderTable(content, tab);
 }
@@ -74,6 +76,47 @@ async function renderPraticien(content) {
       }),
     }, 'Enregistrer'),
   );
+}
+
+async function renderImpression(content) {
+  const conf = await window.cab.impression.conf();
+  const nom = h('input', { type: 'text', value: conf.modele_nom });
+  const apercu = h('code', {});
+  const demander = h('input', { type: 'checkbox', checked: conf.demander });
+  const majApercu = async () => {
+    const ex = await window.cab.impression.apercu(nom.value);
+    apercu.textContent = ex ? ex.replace(/\//g, ' \\ ') : '(aucune facture pour l\'exemple)';
+  };
+  nom.addEventListener('input', majApercu);
+  const inserer = (k) => {
+    const pos = nom.selectionStart ?? nom.value.length;
+    nom.value = nom.value.slice(0, pos) + `{${k}}` + nom.value.slice(nom.selectionEnd ?? pos);
+    nom.focus();
+    majApercu();
+  };
+  const save = () => safe(async () => {
+    await window.cab.impression.setConf({ modele_nom: nom.value, demander: demander.checked });
+    toast('Réglages enregistrés');
+  });
+  put(content,
+    h('div', { class: 'panel' },
+      h('h2', {}, 'Dossier par défaut'),
+      h('p', {}, conf.dossier ? h('strong', {}, conf.dossier) : h('span', { class: 'muted' }, 'Aucun dossier choisi : il sera demandé à la première impression.')),
+      h('div', { class: 'toolbar' },
+        h('button', { onclick: () => safe(async () => { if (await window.cab.impression.chooseDossier()) refresh(); }) }, 'Choisir le dossier…'),
+        conf.dossier ? h('button', { onclick: () => window.cab.factures.openFolder(conf.dossier) }, 'Ouvrir le dossier') : null),
+      h('label', { class: 'check' }, demander, ' Demander le dossier à chaque impression (le dossier ci-dessus est alors proposé)'),
+      h('h2', {}, 'Nom des fichiers'),
+      h('p', { class: 'muted' }, 'Composez le nom avec les éléments ci-dessous (cliquez pour les insérer). Un « / » crée un sous-dossier, par exemple {annee}/{mois} - {nom_mois}/{numero}-({patient}).'),
+      h('div', { class: 'field wide' }, nom),
+      h('div', { class: 'suggestions' }, Object.entries(conf.etiquettes).map(([k, aide]) =>
+        h('button', { type: 'button', class: 'small', title: aide, onclick: () => inserer(k) }, `{${k}}`))),
+      h('p', {}, 'Exemple : ', apercu),
+      h('div', { class: 'toolbar' },
+        h('button', { class: 'primary', onclick: save }, 'Enregistrer'),
+        h('button', { onclick: () => { nom.value = conf.defaut; majApercu(); } }, 'Nom par défaut (comme Consult)'))),
+  );
+  majApercu();
 }
 
 async function renderFranchise(content) {

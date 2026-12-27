@@ -27,6 +27,32 @@ function createHandlers({ dataDir, version, ui }) {
     };
   }
 
+  function impressionConf() {
+    const c = repo.getReglage('impression', {}) || {};
+    return {
+      dossier: c.dossier || repo.getReglage('export_factures_dossier', null),
+      modele_nom: c.modele_nom || factures.MODELE_NOM_DEFAUT,
+      demander: !!c.demander,
+    };
+  }
+
+  /** Dossier des PDF : celui des paramètres, ou demandé (et retenu) s'il n'y en a pas. */
+  async function dossierImpression() {
+    const conf = impressionConf();
+    if (conf.dossier && !conf.demander && fs.existsSync(conf.dossier)) return conf.dossier;
+    const d = await ui.chooseFolder('Dossier où enregistrer les factures', conf.dossier);
+    if (d) repo.setReglage('impression', { ...conf, dossier: conf.demander ? conf.dossier || d : d });
+    return d;
+  }
+
+  async function ecrirePdf(dossier, relatif, ids) {
+    const file = path.join(dossier, ...relatif.split('/'));
+    if (!path.resolve(file).startsWith(path.resolve(dossier))) throw new Error('Nom de fichier invalide.');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, await ui.renderPdf(factures.documentHtml(ids)));
+    return file;
+  }
+
   const API = {
     listPatients: repo.listPatients,
     getPatient: repo.getPatient,
@@ -153,27 +179,51 @@ function createHandlers({ dataDir, version, ui }) {
     },
 
     // Édition des factures en PDF : un seul fichier ou un fichier par facture.
+    'impression:conf': () => ({ ...impressionConf(), etiquettes: factures.ETIQUETTES, defaut: factures.MODELE_NOM_DEFAUT }),
+    'impression:setConf': (conf) => {
+      const cur = impressionConf();
+      repo.setReglage('impression', {
+        dossier: conf.dossier !== undefined ? conf.dossier || null : cur.dossier,
+        modele_nom: conf.modele_nom !== undefined ? String(conf.modele_nom || '').trim() || factures.MODELE_NOM_DEFAUT : cur.modele_nom,
+        demander: conf.demander !== undefined ? !!conf.demander : cur.demander,
+      });
+      return impressionConf();
+    },
+    'impression:chooseDossier': async () => {
+      const d = await ui.chooseFolder('Dossier des factures en PDF', impressionConf().dossier);
+      if (!d) return null;
+      const cur = impressionConf();
+      repo.setReglage('impression', { ...cur, dossier: d });
+      return d;
+    },
+    'impression:apercu': (modele) => {
+      const id = factures.exempleId();
+      return id ? factures.cheminFacture(id, modele) : null;
+    },
+
     'factures:export': async ({ ids, mode = 'un', valider = true, nomFichier = null } = {}) => {
       if (!ids || !ids.length) throw new Error('Aucune facture sélectionnée.');
-      const dernier = repo.getReglage('export_factures_dossier', null);
-      const dossier = await ui.chooseFolder('Dossier où enregistrer les factures', dernier);
+      const dossier = await dossierImpression();
       if (!dossier) return null;
-      repo.setReglage('export_factures_dossier', dossier);
       const validees = valider ? factures.validerFactures(ids) : 0;
       const fichiers = [];
       if (mode === 'separes') {
-        for (const id of ids) {
-          const file = path.join(dossier, factures.nomFichier(id));
-          fs.writeFileSync(file, await ui.renderPdf(factures.documentHtml([id])));
-          fichiers.push(file);
-        }
+        for (const id of ids) fichiers.push(await ecrirePdf(dossier, factures.cheminFacture(id, impressionConf().modele_nom), [id]));
       } else {
         const nom = (nomFichier || `Factures-${new Date().toISOString().slice(0, 10)}`).replace(/[<>:"/\\|?*]/g, '') + '.pdf';
-        const file = path.join(dossier, nom);
-        fs.writeFileSync(file, await ui.renderPdf(factures.documentHtml(ids)));
-        fichiers.push(file);
+        fichiers.push(await ecrirePdf(dossier, nom, ids));
       }
       return { dossier, fichiers, validees };
+    },
+
+    /** Enregistre une facture dans le dossier des PDF (numérotée si besoin), puis l'ouvre. */
+    'factures:enregistrer': async (id, { ouvrir = true } = {}) => {
+      const dossier = await dossierImpression();
+      if (!dossier) return null;
+      factures.validerFactures([id]);
+      const file = await ecrirePdf(dossier, factures.cheminFacture(id, impressionConf().modele_nom), [id]);
+      if (ouvrir) ui.openPath(file);
+      return file;
     },
 
     'factures:ouvrir': async (id) => {
