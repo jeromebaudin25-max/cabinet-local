@@ -356,3 +356,45 @@ test('rangement des PDF : nom réglable et sous-dossiers', () => {
   assert.strictEqual(factures.cheminFacture(fid, '{inconnu}'), '{inconnu}.pdf');
   repo.deletePatient(pid);
 });
+
+test('envoi d\'une facture par mail (serveur SMTP local)', async () => {
+  const { SMTPServer } = require('smtp-server');
+  const mail = require('../src/main/mail');
+  const recus = [];
+  const server = new SMTPServer({
+    secure: false, authOptional: false, disabledCommands: ['STARTTLS'],
+    onAuth: (auth, s, cb) => cb(auth.username === 'moi@exemple.fr' && auth.password === 'secret' ? null : new Error('refusé'), { user: 'moi' }),
+    onData: (stream, s, cb) => { let d = ''; stream.on('data', (c) => { d += c; }); stream.on('end', () => { recus.push({ to: s.envelope.rcptTo.map((r) => r.address), d }); cb(); }); },
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const port = server.server.address().port;
+  const c = { ...mail.MAIL_DEFAUT, serveur: '127.0.0.1', port, securise: false, identifiant: 'moi@exemple.fr', mot_de_passe: 'secret', expediteur: 'contact@exemple.fr', nom_expediteur: 'Cabinet', copie: true };
+  try {
+    const objet = mail.remplir(c.objet, { numero: '20270105/12' });
+    assert.strictEqual(objet, 'Votre facture n° 20270105/12');
+    await mail.envoyer({ ...c, tls: undefined }, { a: 'patient@exemple.fr', objet, message: 'Bonjour', pieces: [{ filename: 'f.pdf', content: Buffer.from('%PDF-1.4') }] });
+    assert.strictEqual(recus.length, 1);
+    assert.deepStrictEqual(recus[0].to.sort(), ['contact@exemple.fr', 'patient@exemple.fr']);
+    assert.match(recus[0].d, /From: Cabinet <contact@exemple.fr>/);
+    assert.match(recus[0].d, /filename=f\.pdf/);
+    await assert.rejects(() => mail.envoyer(c, { a: 'pas-une-adresse', objet: 'x', message: 'y' }), /invalide/);
+    await assert.rejects(() => mail.envoyer({ ...c, mot_de_passe: '' }, { a: 'a@b.fr', objet: 'x', message: 'y' }), /pas encore réglé/);
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+});
+
+test('préfixe facultatif des numéros de facture', () => {
+  const factures = require('../src/main/factures');
+  const sans = factures.prochainNumero('2027-02-01');
+  repo.setReglage('prefixe_numero', 'A-');
+  const avec = factures.prochainNumero('2027-02-01');
+  assert.strictEqual(avec, 'A-' + sans);
+  const pid = repo.savePatient({ nom: 'PREF' });
+  const fid = repo.createEncaissement({ patient_id: pid, date: '2027-02-01', montant: 10, mode: 'CB' });
+  factures.validerFactures([fid]);
+  assert.strictEqual(db.get().prepare('SELECT numero FROM factures WHERE id = ?').get(fid).numero, avec);
+  assert.strictEqual(Number(factures.prochainNumero('2027-02-02').split('/')[1]), Number(avec.split('/')[1]) + 1, 'le compteur continue');
+  repo.deletePatient(pid);
+  repo.setReglage('prefixe_numero', '');
+});

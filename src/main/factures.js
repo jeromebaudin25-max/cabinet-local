@@ -138,7 +138,10 @@ function prochainNumero(dateIso) {
   ).get().m || 0;
   const r = db.prepare("SELECT valeur FROM reglages WHERE cle = 'compteur_facture'").get();
   const compteur = Math.max(max, r ? Number(JSON.parse(r.valeur)) || 0 : 0) + 1;
-  return `${String(dateIso).replace(/-/g, '').slice(0, 8)}/${compteur}`;
+  // Préfixe facultatif (ex. « A- ») pour distinguer les numéros de deux postes qui facturent pour la même société.
+  const pr = db.prepare("SELECT valeur FROM reglages WHERE cle = 'prefixe_numero'").get();
+  const prefixe = pr ? String(JSON.parse(pr.valeur) || '').replace(/[\/\\]/g, '') : '';
+  return `${prefixe}${String(dateIso).replace(/-/g, '').slice(0, 8)}/${compteur}`;
 }
 
 /** Valide des brouillons : numérotation dans l'ordre des dates. Une facture validée n'est plus modifiable. */

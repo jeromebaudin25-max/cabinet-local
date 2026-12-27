@@ -42,12 +42,20 @@ contextBridge.exposeInMainWorld('cab', {
     ouvrir: (id) => call('factures:ouvrir', id),
     openFolder: (d) => call('factures:openFolder', d),
     enregistrer: (id, opts) => call('factures:enregistrer', id, opts),
+    envoyer: (id, m) => call('factures:envoyer', id, m),
+  },
+  mail: {
+    conf: () => call('mail:conf'),
+    setConf: (c) => call('mail:setConf', c),
+    tester: (a) => call('mail:tester', a),
+    brouillon: (id) => call('mail:brouillon', id),
   },
   impression: {
     conf: () => call('impression:conf'),
     setConf: (c) => call('impression:setConf', c),
     chooseDossier: () => call('impression:chooseDossier'),
     apercu: (m) => call('impression:apercu', m),
+    setPrefixe: (p) => call('impression:setPrefixe', p),
   },
   chooseImage: () => call('file:chooseImage'),
 });

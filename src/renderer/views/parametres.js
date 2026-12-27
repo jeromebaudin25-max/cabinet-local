@@ -9,6 +9,7 @@ const TABS = [
   ['modes_reglement', 'Modes de règlement'],
   ['protocoles', 'Protocoles'],
   ['impression', 'Impression des factures'],
+  ['mail', 'Envoi des mails'],
   ['franchise', 'Franchise de TVA'],
   ['securite', 'Mot de passe'],
 ];
@@ -26,6 +27,7 @@ export async function renderParametres(view, tab = 'praticien') {
   if (tab === 'securite') return renderSecurite(content);
   if (tab === 'franchise') return renderFranchise(content);
   if (tab === 'impression') return renderImpression(content);
+  if (tab === 'mail') return renderMail(content);
   if (tab === 'modeles') return renderModeles(content);
   return renderTable(content, tab);
 }
@@ -83,6 +85,8 @@ async function renderImpression(content) {
   const nom = h('input', { type: 'text', value: conf.modele_nom });
   const apercu = h('code', {});
   const demander = h('input', { type: 'checkbox', checked: conf.demander });
+  const prefixe = h('input', { type: 'text', value: conf.prefixe || '', maxlength: '10' });
+  const prochain = h('strong', {}, conf.prochain);
   const majApercu = async () => {
     const ex = await window.cab.impression.apercu(nom.value);
     apercu.textContent = ex ? ex.replace(/\//g, ' \\ ') : '(aucune facture pour l\'exemple)';
@@ -115,8 +119,66 @@ async function renderImpression(content) {
       h('div', { class: 'toolbar' },
         h('button', { class: 'primary', onclick: save }, 'Enregistrer'),
         h('button', { onclick: () => { nom.value = conf.defaut; majApercu(); } }, 'Nom par défaut (comme Consult)'))),
+    h('div', { class: 'panel' },
+      h('h2', {}, 'Numérotation'),
+      h('p', { class: 'muted' }, "Si vous facturez tous les deux pour la même société depuis deux ordinateurs, donnez un préfixe différent à chaque poste (par exemple « A- ») pour que deux factures ne portent jamais le même numéro. Le compteur continue à la suite. Laissez vide pour ne rien changer."),
+      h('div', { class: 'grid' }, h('div', { class: 'field' }, h('label', {}, 'Préfixe des numéros'), prefixe)),
+      h('p', {}, 'Prochain numéro : ', prochain),
+      h('div', { class: 'toolbar' }, h('button', { class: 'primary', onclick: () => safe(async () => {
+        prochain.textContent = await window.cab.impression.setPrefixe(prefixe.value);
+        toast('Préfixe enregistré');
+      }) }, 'Enregistrer le préfixe'))),
   );
   majApercu();
+}
+
+async function renderMail(content) {
+  const conf = await window.cab.mail.conf();
+  const f = form([
+    { section: 'Expéditeur' },
+    { name: 'expediteur', label: "Adresse d'expédition (ex. contact@votre-domaine.fr)", type: 'email' },
+    { name: 'nom_expediteur', label: "Nom affiché (ex. Cabinet de thérapie)" },
+    { name: 'copie', label: "M'envoyer une copie cachée de chaque mail", type: 'checkbox' },
+    { section: "Serveur d'envoi (SMTP)" },
+    { name: 'serveur', label: 'Serveur (Gmail : smtp.gmail.com)' },
+    { name: 'port', label: 'Port (Gmail : 465)', type: 'number', step: '1' },
+    { name: 'securise', label: 'Connexion sécurisée SSL/TLS (port 465)', type: 'checkbox' },
+    { name: 'identifiant', label: 'Identifiant (votre adresse de connexion)' },
+    { name: 'mot_de_passe', label: "Mot de passe d'application", type: 'password' },
+    { section: 'Mail proposé' },
+    { name: 'objet', label: 'Objet', wide: true },
+    { name: 'message', label: 'Message ({numero}, {date}, {montant}, {prenom}, {nom}, {signature})', type: 'textarea', wide: true, rows: 7 },
+  ], conf);
+  const PRESETS = {
+    gmail: ['smtp.gmail.com', 465, true],
+    ovh: ['ssl0.ovh.net', 465, true],
+    ovhpro: ['pro1.mail.ovh.net', 587, false],
+  };
+  const preset = h('select', {},
+    h('option', { value: '' }, 'Choisir un préréglage…'),
+    h('option', { value: 'ovh' }, 'OVH MX Plan (ssl0.ovh.net)'),
+    h('option', { value: 'ovhpro' }, 'OVH Email Pro (pro1.mail.ovh.net)'),
+    h('option', { value: 'gmail' }, 'Gmail (smtp.gmail.com)'));
+  preset.addEventListener('change', () => {
+    const p = PRESETS[preset.value];
+    if (!p) return;
+    f.inputs.serveur.input.value = p[0];
+    f.inputs.port.input.value = p[1];
+    f.inputs.securise.input.checked = p[2];
+  });
+  const save = async () => {
+    await window.cab.mail.setConf(f.read());
+    toast('Réglages enregistrés');
+  };
+  put(content,
+    h('div', { class: 'panel' },
+      h('div', { class: 'toolbar' }, h('span', {}, 'Messagerie :'), preset),
+      h('p', { class: 'muted' }, "Avec une adresse OVH, l'identifiant est l'adresse complète et le mot de passe celui de l'adresse. Avec Gmail, créez un « mot de passe d'application » (Compte Google > Sécurité > Validation en deux étapes > Mots de passe des applications) et collez-le ici. Pour envoyer depuis une autre adresse que celle du compte Gmail, ajoutez-la d'abord dans Gmail > Paramètres > Comptes > « Envoyer des e-mails en tant que ». Le mot de passe reste dans votre base chiffrée, sur ce poste uniquement."),
+      f.el,
+      h('div', { class: 'toolbar' },
+        h('button', { class: 'primary', onclick: () => safe(save) }, 'Enregistrer'),
+        h('button', { onclick: () => safe(async () => { await save(); await window.cab.mail.tester(); toast("Mail de test envoyé à l'adresse d'expédition"); }) }, "Enregistrer et m'envoyer un mail de test"))),
+  );
 }
 
 async function renderFranchise(content) {

@@ -10,6 +10,8 @@ const backup = require('./backup');
 const { villesPourCP } = require('./codesPostaux');
 const importConsult = require('./importConsult');
 const factures = require('./factures');
+const mail = require('./mail');
+const format = require('./format');
 const os = require('os');
 
 function createHandlers({ dataDir, version, ui }) {
@@ -51,6 +53,26 @@ function createHandlers({ dataDir, version, ui }) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, await ui.renderPdf(factures.documentHtml(ids)));
     return file;
+  }
+
+  function mailConf() {
+    return { ...mail.MAIL_DEFAUT, ...(repo.getReglage('mail', {}) || {}) };
+  }
+
+  /** Valeurs utilisables dans l'objet et le message du mail. */
+  function valeursMail(id) {
+    const f = factures.getFactureComplete(id);
+    const p = f.patient_id ? repo.getPatient(f.patient_id) : null;
+    const praticien = repo.getPraticien() || {};
+    return {
+      f, p,
+      v: {
+        numero: f.numero || '', date: format.dateCourte(f.date),
+        montant: format.montant(f.total_ttc, f.devise_code),
+        prenom: (p && p.prenom) || '', nom: (p && p.nom) || '',
+        signature: [praticien.prenom, praticien.nom].filter(Boolean).join(' ') || praticien.nom_cabinet || '',
+      },
+    };
   }
 
   const API = {
@@ -179,7 +201,11 @@ function createHandlers({ dataDir, version, ui }) {
     },
 
     // Édition des factures en PDF : un seul fichier ou un fichier par facture.
-    'impression:conf': () => ({ ...impressionConf(), etiquettes: factures.ETIQUETTES, defaut: factures.MODELE_NOM_DEFAUT }),
+    'impression:conf': () => ({ ...impressionConf(), prefixe: repo.getReglage('prefixe_numero', ''), prochain: factures.prochainNumero(new Date().toISOString().slice(0, 10)), etiquettes: factures.ETIQUETTES, defaut: factures.MODELE_NOM_DEFAUT }),
+    'impression:setPrefixe': (p) => {
+      repo.setReglage('prefixe_numero', String(p || '').replace(/[\/\\]/g, '').trim());
+      return factures.prochainNumero(new Date().toISOString().slice(0, 10));
+    },
     'impression:setConf': (conf) => {
       const cur = impressionConf();
       repo.setReglage('impression', {
@@ -224,6 +250,50 @@ function createHandlers({ dataDir, version, ui }) {
       const file = await ecrirePdf(dossier, factures.cheminFacture(id, impressionConf().modele_nom), [id]);
       if (ouvrir) ui.openPath(file);
       return file;
+    },
+
+    'mail:conf': () => ({ ...mailConf(), mot_de_passe: mailConf().mot_de_passe ? '********' : '' }),
+    'mail:setConf': (conf) => {
+      const cur = mailConf();
+      const next = { ...cur };
+      for (const k of Object.keys(mail.MAIL_DEFAUT)) if (conf[k] !== undefined) next[k] = conf[k];
+      if (conf.mot_de_passe === '********') next.mot_de_passe = cur.mot_de_passe;
+      next.port = Number(next.port) || 465;
+      next.securise = !!next.securise;
+      next.copie = !!next.copie;
+      repo.setReglage('mail', next);
+      return true;
+    },
+    'mail:tester': async (a) => {
+      const c = mailConf();
+      await mail.envoyer(c, { a: a || c.expediteur || c.identifiant, objet: 'Test du logiciel Cabinet', message: "Ce message confirme que l'envoi des factures par mail fonctionne." });
+      return true;
+    },
+    /** Brouillon de mail pour une facture : destinataire, objet et message proposés. */
+    'mail:brouillon': (id) => {
+      const c = mailConf();
+      const { f, p, v } = valeursMail(id);
+      if (!f.numero) v.numero = '{numero}'; // rempli à l'envoi, après numérotation
+      return { a: (p && p.email) || '', objet: mail.remplir(c.objet, v), message: mail.remplir(c.message, v), regle: !!(c.identifiant && c.mot_de_passe) };
+    },
+    /** Numérote la facture si besoin, l'enregistre en PDF dans le dossier des factures et l'envoie. */
+    'factures:envoyer': async (id, { a, objet, message }) => {
+      const c = mailConf();
+      mail.transport(c);
+      factures.validerFactures([id]);
+      const relatif = factures.cheminFacture(id, impressionConf().modele_nom);
+      const pdf = await ui.renderPdf(factures.documentHtml([id]));
+      const dossier = impressionConf().dossier;
+      if (dossier && fs.existsSync(dossier)) {
+        const file = path.join(dossier, ...relatif.split('/'));
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, pdf);
+      }
+      const { v } = valeursMail(id);
+      const r = await mail.envoyer(c, { a, objet: mail.remplir(objet, v), message: mail.remplir(message, v), pieces: [{ filename: relatif.split('/').pop(), content: pdf }] });
+      const f = factures.getFactureComplete(id);
+      if (f.patient_id) repo.ajouterJournal(f.patient_id, `Facture ${f.numero} envoyée par mail à ${a.trim()}`);
+      return r;
     },
 
     'factures:ouvrir': async (id) => {

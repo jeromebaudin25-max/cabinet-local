@@ -255,6 +255,45 @@ async function encaissementForm(patientId, box) {
   i('montant').focus();
 }
 
+/** Envoi d'une facture par mail : destinataire, objet et message modifiables. */
+async function mailForm(r, box) {
+  const b = await window.cab.mail.brouillon(r.id);
+  if (!b.regle) {
+    box.replaceChildren(h('div', { class: 'panel' },
+      h('p', {}, "L'envoi des mails n'est pas encore réglé. Renseignez votre messagerie dans Paramètres > Envoi des mails."),
+      h('div', { class: 'toolbar' }, h('button', { class: 'primary', onclick: () => { location.hash = '#/parametres/mail'; } }, 'Ouvrir les réglages'),
+        h('button', { onclick: () => box.replaceChildren() }, 'Annuler'))));
+    return;
+  }
+  const f = form([
+    { name: 'a', label: 'Destinataire', type: 'email', wide: true },
+    { name: 'objet', label: 'Objet', wide: true },
+    { name: 'message', label: 'Message', type: 'textarea', wide: true, rows: 8 },
+  ], b);
+  const btn = h('button', { class: 'primary' }, 'Envoyer');
+  btn.addEventListener('click', () => safe(async () => {
+    const m = f.read();
+    if (!m.a) throw new Error("Indiquez l'adresse du destinataire.");
+    btn.disabled = true;
+    btn.textContent = 'Envoi…';
+    try {
+      await window.cab.factures.envoyer(r.id, m);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Envoyer';
+    }
+    toast(`Facture envoyée à ${m.a}`);
+    refresh();
+  }));
+  box.replaceChildren(h('div', { class: 'panel' },
+    h('h2', {}, `Envoyer la facture du ${frDate(r.date)} (${money(r.total_ttc, r.devise_code)})`),
+    r.numero ? null : h('p', { class: 'muted' }, 'Cette facture sera numérotée au moment de l\'envoi.'),
+    f.el,
+    h('p', { class: 'muted' }, 'La facture est jointe en PDF et enregistrée aussi dans le dossier des factures.'),
+    h('div', { class: 'toolbar' }, btn, h('button', { onclick: () => box.replaceChildren() }, 'Annuler'))));
+  box.scrollIntoView({ behavior: 'smooth' });
+}
+
 async function renderFactures(content, patientId) {
   const rows = await api('listFacturesPatient', patientId);
   const total = {};
@@ -283,7 +322,10 @@ async function renderFactures(content, patientId) {
               const file = await window.cab.factures.enregistrer(r.id);
               if (file) { toast('Facture enregistrée en PDF'); if (!r.numero) refresh(); }
             });
-          } }, 'PDF'), ' ', h('button', { class: 'small danger', title: 'Supprimer cet encaissement', onclick: (e) => {
+          } }, 'PDF'), ' ', h('button', { class: 'small', title: 'Envoyer la facture par mail', onclick: (e) => {
+            e.stopPropagation();
+            safe(() => mailForm(r, formBox));
+          } }, 'Mail'), ' ', h('button', { class: 'small danger', title: 'Supprimer cet encaissement', onclick: (e) => {
             e.stopPropagation();
             safe(async () => {
               let msg = `Supprimer l'encaissement du ${frDate(r.date)} (${money(r.total_ttc, r.devise_code)}) ?`;

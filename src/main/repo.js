@@ -365,6 +365,10 @@ function listFacturesPatient(patientId) {
     .all(patientId);
 }
 
+function ajouterJournal(patientId, intitule) {
+  insert('journal', { patient_id: patientId, date: new Date().toISOString().slice(0, 10), intitule });
+}
+
 function listJournalPatient(patientId) {
   return get().prepare('SELECT date, intitule FROM journal WHERE patient_id = ? ORDER BY date DESC, id DESC').all(patientId);
 }
@@ -490,7 +494,7 @@ module.exports = {
   listConsultations, getConsultation, saveConsultation, deleteConsultation, deleteFacture,
   consultationsSansEncaissement, createEncaissement,
   getReglementConsultation, etatReglements, historiquePatient,
-  listFacturesPatient, listJournalPatient,
+  listFacturesPatient, listJournalPatient, ajouterJournal,
   listParam, saveParam, deleteParam, getPraticien, savePraticien,
   getReglage, setReglage, stats, getFranchise, saveFranchise, etatFranchise,
   PARAM_TABLES,
