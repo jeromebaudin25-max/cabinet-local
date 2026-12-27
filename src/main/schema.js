@@ -216,7 +216,7 @@ const MIGRATIONS = [
     siret              TEXT,
     tva_intra          TEXT,
     lignes_entete      TEXT,  -- lignes libres ajoutées sous l'en-tête
-    mention_tva        TEXT,  -- ex. « TVA non applicable, art. 293 B du CGI »
+    mention_tva        TEXT,  -- ex. « TVA non applicable, art. L. 233-3 du CIBS » (293 B du CGI avant 2027)
     mentions_pied      TEXT,  -- pénalités de retard, etc.
     ligne_bas          TEXT,  -- dernière ligne (n° TVA, SIRET…), générée si vide
     ville_signature    TEXT,

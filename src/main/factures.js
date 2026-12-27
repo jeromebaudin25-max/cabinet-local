@@ -160,6 +160,20 @@ function validerFactures(ids) {
 
 // ---------- Mise en page ----------
 
+/**
+ * Mention de franchise de TVA selon la date de la facture : à partir du
+ * 1er janvier 2027, l'art. 293 B du CGI devient l'art. L. 233-3 du CIBS
+ * (recodification). Les factures antérieures gardent l'ancienne mention.
+ */
+function mentionTva(texte, date) {
+  if (!texte) return texte;
+  const cgi = /art(icle)?\.?\s*293\s*B\s*(du\s*)?(CGI|code général des impôts)/i;
+  const cibs = /art(icle)?\.?\s*L\.?\s*233-3\s*(du\s*)?CIBS/i;
+  if (String(date) >= '2027-01-01') return texte.replace(cgi, 'art. L. 233-3 du CIBS');
+  return texte.replace(cibs, 'art. 293 B du CGI');
+}
+
+
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nl = (s) => esc(s).replace(/\n/g, '<br>');
 const img = (buf) => (buf ? `data:image/png;base64,${Buffer.from(buf).toString('base64')}` : null);
@@ -215,7 +229,7 @@ function factureHtml(f, m) {
       <tr class="ttc"><td class="label">${f.total_taxe ? 'TOTAL TTC' : 'TOTAL'}</td><td class="num">${esc(montant(f.total_ttc, devise))}</td></tr>
     </table>
     ${f.total_taxe && m.afficher_tva_recuperable ? `<div class="recup">*Dont TVA récupérable : ${esc(Number(f.total_taxe).toFixed(2))}</div>` : ''}
-    ${!f.total_taxe && m.mention_tva ? `<div class="recup">${esc(m.mention_tva)}</div>` : ''}
+    ${!f.total_taxe && m.mention_tva ? `<div class="recup">${esc(mentionTva(m.mention_tva, f.date))}</div>` : ''}
 
     ${m.afficher_reglement && paiement ? `
     <div class="reglement">
@@ -294,5 +308,5 @@ function nomFichier(id) {
 
 module.exports = {
   ensureModeleDefaut, listModeles, saveModele, deleteModele, modelePourLieu,
-  listFactures, getFactureComplete, prochainNumero, validerFactures, documentHtml, nomFichier,
+  mentionTva, listFactures, getFactureComplete, prochainNumero, validerFactures, documentHtml, nomFichier,
 };

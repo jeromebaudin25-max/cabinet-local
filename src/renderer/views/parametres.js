@@ -241,7 +241,7 @@ const MODELE_FIELDS = [
   { name: 'siret', label: 'SIRET' },
   { name: 'tva_intra', label: 'N° TVA intracommunautaire' },
   { name: 'ligne_bas', label: 'Ligne de bas de page (vide = N° TVA et SIRET)', wide: true },
-  { name: 'mention_tva', label: 'Mention si pas de TVA (ex. TVA non applicable, art. 293 B du CGI)', wide: true },
+  { name: 'mention_tva', label: 'Mention si pas de TVA (ex. TVA non applicable, art. L. 233-3 du CIBS : adaptée seule à la date de la facture)', wide: true },
   { name: 'mentions_pied', label: 'Mentions en pied de page', type: 'textarea', wide: true, rows: 3 },
   { section: 'Signature et affichage' },
   { name: 'ville_signature', label: 'Fait à (ville)' },

@@ -311,3 +311,14 @@ test('encaissement créé à la main : lié à une séance ou libre', () => {
   assert.throws(() => repo.createEncaissement({ patient_id: pid, date: '2026-12-12', montant: 0 }), /supérieur à zéro/);
   repo.deletePatient(pid);
 });
+
+test('mention de franchise de TVA selon la date (CGI puis CIBS)', () => {
+  const { mentionTva } = require('../src/main/factures');
+  const cgi = 'TVA non applicable, art. 293 B du CGI';
+  const cibs = 'TVA non applicable, art. L. 233-3 du CIBS';
+  assert.strictEqual(mentionTva(cgi, '2026-12-31'), cgi);
+  assert.strictEqual(mentionTva(cgi, '2027-01-01'), cibs);
+  assert.strictEqual(mentionTva(cibs, '2026-06-15'), cgi);
+  assert.strictEqual(mentionTva(cibs, '2027-03-01'), cibs);
+  assert.strictEqual(mentionTva('Exonération de TVA, art. 261-4-1° du CGI', '2027-03-01'), 'Exonération de TVA, art. 261-4-1° du CGI');
+});
