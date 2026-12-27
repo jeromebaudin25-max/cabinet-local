@@ -19,7 +19,7 @@ const CONSULT_COLS = [
 
 const PARAM_TABLES = {
   devises: ['code', 'symbole', 'libelle', 'decimales', 'par_defaut', 'actif'],
-  lieux: ['code', 'nom', 'adresse1', 'adresse2', 'cp', 'ville', 'pays', 'devise_id', 'taux_tva', 'tarif', 'modele_id', 'actif'],
+  lieux: ['code', 'nom', 'adresse1', 'adresse2', 'cp', 'ville', 'pays', 'devise_id', 'taux_tva', 'tarif', 'modele_id', 'compte_micro', 'actif'],
   methodes: ['libelle', 'actif'],
   modes_reglement: ['libelle', 'actif'],
   protocoles: ['nom', 'texte', 'methode'],
@@ -422,6 +422,49 @@ function savePraticien(data) {
   update('praticien', 1, row);
 }
 
+// ---------- Franchise de TVA et plafond micro-entreprise ----------
+
+// Seuils 2026-2028 pour les prestations de services (modifiables dans les paramètres).
+const FRANCHISE_DEFAUT = { active: false, seuil: 37500, seuil_majore: 41250, plafond_micro: 83600 };
+
+function getFranchise() {
+  return { ...FRANCHISE_DEFAUT, ...getReglage('franchise', {}) };
+}
+
+function saveFranchise(conf) {
+  const n = (v, d) => (v === '' || v == null || Number.isNaN(Number(v)) ? d : Number(v));
+  setReglage('franchise', {
+    active: !!conf.active,
+    seuil: n(conf.seuil, FRANCHISE_DEFAUT.seuil),
+    seuil_majore: n(conf.seuil_majore, FRANCHISE_DEFAUT.seuil_majore),
+    plafond_micro: n(conf.plafond_micro, FRANCHISE_DEFAUT.plafond_micro),
+  });
+  return getFranchise();
+}
+
+/**
+ * Chiffre d'affaires encaissé (en euros) sur une année civile, pour les lieux
+ * qui comptent pour la micro-entreprise. Les encaissements sans lieu comptent.
+ */
+function caMicro(annee) {
+  const r = get()
+    .prepare(
+      `SELECT ifnull(sum(p.montant), 0) AS ca FROM paiements p
+         JOIN factures f ON f.id = p.facture_id
+         LEFT JOIN lieux l ON l.id = f.lieu_id
+        WHERE p.devise_code = 'EUR' AND substr(p.date, 1, 4) = ?
+          AND ifnull(l.compte_micro, 1) = 1 AND ifnull(p.mode, '') <> 'Acte gratuit'`
+    )
+    .get(String(annee));
+  return round2(r.ca);
+}
+
+function etatFranchise(now = new Date()) {
+  const conf = getFranchise();
+  const annee = now.getFullYear();
+  return { ...conf, annee, ca: caMicro(annee), caPrecedent: caMicro(annee - 1) };
+}
+
 function getReglage(cle, defaut = null) {
   const r = get().prepare('SELECT valeur FROM reglages WHERE cle = ?').get(cle);
   return r ? JSON.parse(r.valeur) : defaut;
@@ -449,6 +492,6 @@ module.exports = {
   getReglementConsultation, etatReglements, historiquePatient,
   listFacturesPatient, listJournalPatient,
   listParam, saveParam, deleteParam, getPraticien, savePraticien,
-  getReglage, setReglage, stats,
+  getReglage, setReglage, stats, getFranchise, saveFranchise, etatFranchise,
   PARAM_TABLES,
 };

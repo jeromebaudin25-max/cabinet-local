@@ -161,3 +161,39 @@ export function put(el, ...children) {
   el.append(...children.flat(Infinity).filter((c) => c != null && c !== false));
   return el;
 }
+
+
+/**
+ * Jauge du chiffre d'affaires encaissé face aux seuils de franchise de TVA et
+ * au plafond de la micro-entreprise. `compact` pour le menu de gauche.
+ */
+export function jaugeFranchise(e, compact = false) {
+  const eur = (v) => money(v, 'EUR').replace(/,00\s/, '\u00a0');
+  const ligne = (titre, seuil, marque, aide) => {
+    const pct = seuil > 0 ? e.ca / seuil : 0;
+    const niveau = pct >= 1 ? 'ko' : pct >= 0.8 ? 'warn' : 'ok';
+    const reste = seuil - e.ca;
+    const bar = h('div', { class: 'jauge-bar' },
+      h('div', { class: `jauge-fill ${niveau}`, style: null }),
+      marque ? h('div', { class: 'jauge-mark', title: aide || '' }) : null);
+    bar.firstChild.style.width = `${Math.min(100, Math.round(pct * 100))}%`;
+    if (marque) bar.lastChild.style.left = `${Math.min(100, (marque / seuil) * 100)}%`;
+    return h('div', { class: 'jauge' },
+      h('div', { class: 'jauge-titre' }, h('span', {}, titre), h('span', {}, `${Math.round(pct * 100)} %`)),
+      bar,
+      h('div', { class: `jauge-reste ${niveau}` }, reste >= 0 ? `Reste ${eur(reste)} avant ${eur(seuil)}` : `Dépassé de ${eur(-reste)} (seuil ${eur(seuil)})`));
+  };
+  if (compact) {
+    return h('div', { class: 'jauge-box compact', title: `Chiffre d'affaires encaissé en ${e.annee} : ${eur(e.ca)}` },
+      h('div', { class: 'jauge-annee' }, `CA ${e.annee} : ${eur(e.ca)}`),
+      ligne('Franchise TVA', e.seuil),
+      ligne('Plafond micro', e.plafond_micro));
+  }
+  return h('div', { class: 'panel jauge-box' },
+    h('h2', {}, `Chiffre d'affaires encaissé en ${e.annee} : ${eur(e.ca)}`),
+    ligne('Franchise de TVA (seuil de base)', e.seuil),
+    e.ca > e.seuil ? ligne('Franchise de TVA (seuil majoré : la TVA est due dès son dépassement)', e.seuil_majore) : null,
+    ligne('Plafond de la micro-entreprise', e.plafond_micro),
+    h('p', { class: 'muted' }, `Encaissements en euros des cabinets comptés pour la micro-entreprise. En ${e.annee - 1} : ${eur(e.caPrecedent)}.`,
+      e.caPrecedent > e.seuil ? ` Attention : ${e.annee - 1} a dépassé le seuil de base, la franchise ne s'applique plus en ${e.annee}.` : ''));
+}

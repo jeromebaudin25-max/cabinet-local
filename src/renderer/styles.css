@@ -28,7 +28,8 @@ body { margin: 0; background: var(--bg); accent-color: var(--accent); }
 .sidebar a { color: #dbe6f1; text-decoration: none; padding: 10px 20px; border-left: 3px solid transparent; }
 .sidebar a:hover { background: rgba(255,255,255,.06); }
 .sidebar a.active { background: rgba(255,255,255,.14); border-left-color: #5fd6c8; color: #fff; }
-.sidebar-foot { margin-top: auto; padding: 0 20px; font-size: 12px; color: #b5c8dc; }
+.jauge-menu { margin-top: auto; }
+.sidebar-foot { padding: 0 20px; font-size: 12px; color: #b5c8dc; }
 
 .view { flex: 1; overflow: auto; padding: 24px 28px; }
 h1 { font-size: 22px; font-weight: 600; margin: 0 0 16px; color: var(--blue-dark); }
@@ -170,3 +171,24 @@ img.preview { max-height: 80px; max-width: 220px; border: 1px solid var(--line);
 button.small { padding: 2px 8px; font-size: 12px; }
 .suggestions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .suggestions:empty { display: none; }
+
+.jauge-box h2 { margin-top: 0; }
+.jauge { margin: 8px 0; }
+.jauge-titre { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 3px; }
+.jauge-bar { position: relative; height: 10px; border-radius: 5px; background: #e6ebf0; overflow: visible; }
+.jauge-fill { height: 100%; border-radius: 5px; }
+.jauge-fill.ok { background: var(--accent); }
+.jauge-fill.warn { background: #e09a1a; }
+.jauge-fill.ko { background: var(--danger); }
+.jauge-mark { position: absolute; top: -3px; width: 2px; height: 16px; background: var(--blue-dark); }
+.jauge-reste { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.jauge-reste.warn { color: #a86a00; }
+.jauge-reste.ko { color: var(--danger); font-weight: 600; }
+.jauge-box.compact { margin: 12px 14px 10px; padding: 10px; border-radius: var(--radius); background: rgba(255,255,255,.1); font-size: 12px; }
+.jauge-box.compact .jauge-annee { font-weight: 600; color: #fff; margin-bottom: 4px; }
+.jauge-box.compact .jauge-titre { font-size: 12px; color: #dbe6f1; }
+.jauge-box.compact .jauge-bar { height: 6px; background: rgba(255,255,255,.2); }
+.jauge-box.compact .jauge-reste { color: #c9d8e8; font-size: 11px; }
+.jauge-box.compact .jauge-reste.warn { color: #ffd38a; }
+.jauge-box.compact .jauge-reste.ko { color: #ffb4a8; }
+.jauge-box.compact .jauge-fill.ok { background: #5fd6c8; }

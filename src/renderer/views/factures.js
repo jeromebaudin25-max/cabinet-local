@@ -1,4 +1,4 @@
-import { h, api, safe, toast, frDate, money, put } from '../ui.js';
+import { h, api, safe, toast, frDate, money, put, jaugeFranchise } from '../ui.js';
 
 const MOIS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
 const pad = (n) => String(n).padStart(2, '0');
@@ -17,6 +17,7 @@ const state = { kind: 'precedent', from: null, to: null, lieuId: '', statut: '',
 
 export async function renderFactures(view) {
   const lieux = await api('listParam', 'lieux');
+  const franchise = await api('etatFranchise');
   if (!state.from) [state.from, state.to] = periode('precedent').map(iso);
 
   const fromI = h('input', { type: 'date', value: state.from });
@@ -118,6 +119,7 @@ export async function renderFactures(view) {
 
   put(view,
     h('h1', {}, 'Factures'),
+    franchise.active ? jaugeFranchise(franchise) : null,
     h('div', { class: 'toolbar' }, presets, h('span', {}, 'Du'), h('div', {}, fromI), h('span', {}, 'au'), h('div', {}, toI)),
     h('div', { class: 'toolbar' }, h('div', {}, lieuS), h('div', {}, statutS), h('div', {}, q),
       h('span', { class: 'spacer' }), h('div', {}, modeS), exportBtn),

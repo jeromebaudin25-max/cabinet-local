@@ -231,6 +231,10 @@ const MIGRATIONS = [
   );
   ALTER TABLE lieux ADD COLUMN modele_id INTEGER REFERENCES modeles_facture(id);
   `,
+  // 3 : le chiffre d'affaires d'un lieu compte-t-il pour la micro-entreprise ? (non pour un lieu facturé par une société)
+  `
+  ALTER TABLE lieux ADD COLUMN compte_micro INTEGER NOT NULL DEFAULT 1;
+  `,
 ];
 
 module.exports = { MIGRATIONS };

@@ -1,4 +1,4 @@
-import { h, api, safe, toast, form, money, refresh, put } from '../ui.js';
+import { h, api, safe, toast, form, money, refresh, put, jaugeFranchise } from '../ui.js';
 
 const TABS = [
   ['praticien', 'Praticien'],
@@ -8,6 +8,7 @@ const TABS = [
   ['methodes', 'Méthodes'],
   ['modes_reglement', 'Modes de règlement'],
   ['protocoles', 'Protocoles'],
+  ['franchise', 'Franchise de TVA'],
   ['securite', 'Mot de passe'],
 ];
 
@@ -22,6 +23,7 @@ export async function renderParametres(view, tab = 'praticien') {
   );
   if (tab === 'praticien') return renderPraticien(content);
   if (tab === 'securite') return renderSecurite(content);
+  if (tab === 'franchise') return renderFranchise(content);
   if (tab === 'modeles') return renderModeles(content);
   return renderTable(content, tab);
 }
@@ -74,6 +76,28 @@ async function renderPraticien(content) {
   );
 }
 
+async function renderFranchise(content) {
+  const conf = await api('getFranchise');
+  const f = form([
+    { name: 'active', label: 'Je suis en franchise de TVA (micro-entreprise) : afficher la jauge du plafond', type: 'checkbox', wide: true },
+    { name: 'seuil', label: 'Seuil de base de la franchise (€)', type: 'number', step: '1' },
+    { name: 'seuil_majore', label: 'Seuil majoré (€)', type: 'number', step: '1' },
+    { name: 'plafond_micro', label: "Plafond de chiffre d'affaires de la micro-entreprise (€)", type: 'number', step: '1' },
+  ], conf);
+  const save = () => safe(async () => {
+    await api('saveFranchise', f.read());
+    toast('Réglages enregistrés');
+    refresh();
+  });
+  put(content,
+    h('div', { class: 'panel' },
+      h('p', { class: 'muted' }, "Montants 2026-2028 pour les prestations de services : 37 500 € (base), 41 250 € (majoré), 83 600 € (plafond micro). Ils peuvent changer avec une loi de finances : vérifiez-les chaque année. Le chiffre d'affaires compté est celui encaissé dans l'année, en euros, pour les lieux cochés « compte pour la micro-entreprise » dans l'onglet Lieux."),
+      f.el,
+      h('div', { class: 'toolbar' }, h('button', { class: 'primary', onclick: save }, 'Enregistrer'))),
+    (await api('getFranchise')).active ? jaugeFranchise(await api('etatFranchise')) : null,
+  );
+}
+
 async function renderSecurite(content) {
   const oldP = h('input', { type: 'password' });
   const newP = h('input', { type: 'password' });
@@ -116,9 +140,10 @@ function tableSpec(table, ctx) {
           { name: 'tarif', label: 'Tarif par défaut (TTC)', type: 'number', step: '0.01' },
           { name: 'taux_tva', label: 'Taux de TVA (%)', type: 'number', step: '0.1' },
           { name: 'modele_id', label: 'Modèle de facture', type: 'select', numeric: true, options: ctx.modeles.map((m) => ({ value: m.id, label: m.nom + (m.par_defaut ? ' (par défaut)' : '') })) },
+          { name: 'compte_micro', label: "Compte dans le chiffre d'affaires de la micro-entreprise (décochez pour un lieu facturé par une société)", type: 'checkbox', wide: true },
           actif,
         ],
-        defaults: { actif: 1 },
+        defaults: { actif: 1, compte_micro: 1 },
       };
     case 'devises':
       return {

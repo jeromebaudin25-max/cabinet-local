@@ -322,3 +322,23 @@ test('mention de franchise de TVA selon la date (CGI puis CIBS)', () => {
   assert.strictEqual(mentionTva(cibs, '2027-03-01'), cibs);
   assert.strictEqual(mentionTva('Exonération de TVA, art. 261-4-1° du CGI', '2027-03-01'), 'Exonération de TVA, art. 261-4-1° du CGI');
 });
+
+test('franchise de TVA : réglages et chiffre d\'affaires encaissé de l\'année', () => {
+  assert.deepStrictEqual(repo.getFranchise(), { active: false, seuil: 37500, seuil_majore: 41250, plafond_micro: 83600 });
+  repo.saveFranchise({ active: true, seuil: '37500', seuil_majore: '', plafond_micro: 83600 });
+  assert.strictEqual(repo.getFranchise().seuil_majore, 41250);
+  const micro = repo.saveParam('lieux', { nom: 'Cabinet micro', compte_micro: 1, actif: 1 });
+  const sas = repo.saveParam('lieux', { nom: 'SAS Suisse', compte_micro: 0, actif: 1 });
+  const base = repo.etatFranchise(new Date(2031, 5, 1)).ca;
+  const pid = repo.savePatient({ nom: 'CA', prenom: 'Test' });
+  repo.createEncaissement({ patient_id: pid, date: '2031-02-01', lieu_id: micro, montant: 1000, mode: 'CB' });
+  repo.createEncaissement({ patient_id: pid, date: '2031-02-02', lieu_id: sas, montant: 500, mode: 'CB' });
+  repo.createEncaissement({ patient_id: pid, date: '2031-02-03', lieu_id: micro, montant: 70 }); // non réglé
+  repo.createEncaissement({ patient_id: pid, date: '2030-12-30', lieu_id: micro, montant: 200, mode: 'CB' });
+  const e = repo.etatFranchise(new Date(2031, 5, 1));
+  assert.strictEqual(e.annee, 2031);
+  assert.strictEqual(e.ca - base, 1000);
+  assert.ok(e.caPrecedent >= 200);
+  repo.deletePatient(pid);
+  repo.saveFranchise({ active: false });
+});

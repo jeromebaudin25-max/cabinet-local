@@ -1,4 +1,4 @@
-import { h, safe, toast } from './ui.js';
+import { h, safe, toast, api, jaugeFranchise } from './ui.js';
 import { renderPatients, renderPatient } from './views/patients.js';
 import { renderConsultations } from './views/consultations.js';
 import { renderSeance } from './views/seance.js';
@@ -20,8 +20,20 @@ const routes = [
   [/^#\/import$/, () => renderImport(view)],
 ];
 
+/** Jauge de la franchise de TVA dans le menu (si activée dans les paramètres). */
+async function majJaugeMenu() {
+  const box = document.getElementById('jauge-menu');
+  try {
+    const e = await api('etatFranchise');
+    box.replaceChildren(...(e.active ? [jaugeFranchise(e, true)] : []));
+  } catch {
+    box.replaceChildren();
+  }
+}
+
 async function route() {
   const hash = location.hash || '#/patients';
+  majJaugeMenu();
   for (const a of document.querySelectorAll('[data-nav]')) {
     a.classList.toggle('active', hash.startsWith('#/' + a.dataset.nav) || (a.dataset.nav === 'patients' && hash.startsWith('#/seance')));
   }
